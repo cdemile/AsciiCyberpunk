@@ -1,0 +1,11 @@
+- Car Driving
+consecutive presses in the same direction speed the car up to traverse multiple tiles at once with a cap depending on the car
+
+
+
+- Hacking / Cyberspace
+
+
+
+- Multiple floor buildings
+

@@ -1,0 +1,21 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "build",
+            "command": "dotnet",
+            "type": "process",
+            "args": [
+                "build"
+            ],
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "run in external window",
+            "type": "shell",
+            "command": "cmd /c start /max cmd /k dotnet run",
+            "options": { "cwd": "${workspaceFolder}/AsciiCyberpunk" },
+            "problemMatcher": []
+        }
+    ]
+}

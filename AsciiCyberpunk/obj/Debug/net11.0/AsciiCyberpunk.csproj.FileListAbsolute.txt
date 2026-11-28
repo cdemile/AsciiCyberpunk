@@ -14,3 +14,20 @@ e:\Famille Blabla\Emile\Derek Coding\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net
 e:\Famille Blabla\Emile\Derek Coding\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyberpunk.genruntimeconfig.cache
 e:\Famille Blabla\Emile\Derek Coding\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\ref\AsciiCyberpunk.dll
 e:\Famille Blabla\Emile\Derek Coding\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyb.6C95D007.Up2Date
+E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\bin\Debug\net11.0\AsciiCyberpunk.exe
+E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\bin\Debug\net11.0\AsciiCyberpunk.deps.json
+E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\bin\Debug\net11.0\AsciiCyberpunk.runtimeconfig.json
+E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\bin\Debug\net11.0\AsciiCyberpunk.runtimeconfig.dev.json
+E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\bin\Debug\net11.0\AsciiCyberpunk.dll
+E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\bin\Debug\net11.0\AsciiCyberpunk.pdb
+E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyberpunk.GeneratedMSBuildEditorConfig.editorconfig
+E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyberpunk.AssemblyInfoInputs.cache
+E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyberpunk.AssemblyInfo.cs
+E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyberpunk.csproj.CoreCompileInputs.cache
+E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyberpunk.sourcelink.json
+E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyberpunk.dll
+E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\refint\AsciiCyberpunk.dll
+E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyberpunk.pdb
+E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyberpunk.genruntimeconfig.cache
+E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\ref\AsciiCyberpunk.dll
+E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyb.6C95D007.Up2Date
