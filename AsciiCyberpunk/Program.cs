@@ -69,7 +69,7 @@ static class Menu
 
     static readonly (string[] Art, Action OnSelect)[] Buttons =
     {
-        //(Art.Lines(Art.Start),   () => new Game().Run()),
+        (Art.Lines(Art.Start),   () => new Game().Run()),
         (Art.Lines(Art.Options), () => Console.WriteLine("Opening options...")),
         (Art.Lines(Art.Quit),    () => Environment.Exit(0)),
     };
@@ -154,3 +154,93 @@ static class Menu
         new string(' ', Math.Max(0, (Console.WindowWidth - text.Length) / 2)) + text;
 }
 
+// ───────────────────────── Game ─────────────────────────
+class Game
+{
+    int playerX = 1;
+    int playerY = 1;
+    readonly Map map = new(30, 30);
+
+    public void Run()
+    {
+        Console.CursorVisible = false;
+        Console.Clear();
+
+        while (true)
+        {
+            map.Draw(playerX, playerY);
+
+            ConsoleKey key = Console.ReadKey(true).Key;
+            if (key == ConsoleKey.Q) break;
+
+            // Chaque touche donne un déplacement (dx, dy)
+            var (dx, dy) = key switch
+            {
+                ConsoleKey.UpArrow or ConsoleKey.W => (0, -1),
+                ConsoleKey.DownArrow or ConsoleKey.S => (0, 1),
+                ConsoleKey.LeftArrow or ConsoleKey.A => (-1, 0),
+                ConsoleKey.RightArrow or ConsoleKey.D => (1, 0),
+                _ => (0, 0)
+            };
+            TryMove(dx, dy);
+        }
+
+        Console.CursorVisible = true;
+    }
+
+    // dx/dy = variation de position
+    void TryMove(int dx, int dy)
+    {
+        int nx = playerX + dx;
+        int ny = playerY + dy;
+
+        if (!map.IsWalkable(nx, ny)) return;
+
+        playerX = nx;
+        playerY = ny;
+    }
+}
+
+// ───────────────────────── Map ─────────────────────────
+class Map
+{
+    public int Width { get; }
+    public int Height { get; }
+    readonly char[,] tiles;   // [ligne, colonne] = [y, x]
+
+    public Map(int width, int height)
+    {
+        Width = width;
+        Height = height;
+        tiles = new char[height, width];
+
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                bool isBorder = x == 0 || y == 0 || x == width - 1 || y == height - 1;
+                tiles[y, x] = isBorder ? '#' : '.';
+            }
+    }
+
+    // Returns tru if in bounds and not a wall
+    public bool IsWalkable(int x, int y) =>
+        x >= 0 && x < Width && y >= 0 && y < Height && tiles[y, x] != '#';
+
+    public void Draw(int playerX, int playerY)
+    {
+        // Builds whole map in a StringBuilder
+        var sb = new System.Text.StringBuilder();
+
+        for (int y = 0; y < Height; y++)
+        {
+            for (int x = 0; x < Width; x++)
+                sb.Append(x == playerX && y == playerY ? '@' : tiles[y, x]);
+            sb.AppendLine();
+        }
+        sb.AppendLine($"Position: ({playerX}, {playerY})   ");
+        sb.AppendLine("Move: arrows or WASD   Quit: Q");
+
+        Console.SetCursorPosition(0, 0);
+        Console.Write(sb);
+    }
+}
