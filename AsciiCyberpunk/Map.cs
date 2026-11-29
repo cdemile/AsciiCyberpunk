@@ -13,6 +13,9 @@ class Map
     readonly Rgb[,] glow;     // colored light that neon signs cast on the ground around them
     int lastWindowW, lastWindowH;
 
+    // The wall tiles of every building (one list per building), used to give each one a door
+    readonly List<List<(int X, int Y)>> buildings = new();
+
     // Where the player starts (set by the generation)
     public int SpawnX { get; private set; } = 1;
     public int SpawnY { get; private set; } = 1;
@@ -26,10 +29,15 @@ class Map
 
     // ── City tuning: play with these numbers ──
     const int WaterWidth = 12;         // width of the sea on the west side
-    const int RoadWidth = 3;           // width of the streets
-    const int BlockSize = 16;          // target size of a city block (sidewalk included)
-    const int BlockPeriod = BlockSize + RoadWidth;   // distance from one block to the next
+    const int RoadWidth = 3;           // width of the waterfront road
+    const int MinBlock = 12;           // smallest city block, in tiles (sidewalk included)
+    const int MaxBlock = 22;           // largest city block (the last one of a row can be a bit larger)
+    const double NarrowStreetChance = 0.15;   // chance that a street is a narrow alley (2 tiles)
+    const double AvenueChance = 0.20;         // chance that a street is a wide avenue (5 tiles); the rest are 3 tiles
     const int MinLot = 6;              // smallest building (walls included)
+    const int MaxLotArea = 300;        // a lot bigger than this (in tiles) is always split again
+    const double StopSplitChance = 0.6;   // below that size, chance to stop splitting and build
+    const double ShapedChance = 0.7;   // chance that a big enough lot gets an L, U or T shape
     const double ParkChance = 0.04;    // chance that a block is a tiny park instead of buildings
     const double NeonChance = 0.06;    // chance that a street-facing wall tile is a neon sign
     const int RoadblockDepth = 2;      // thickness of the roadblocks at the edge of the map
@@ -81,6 +89,9 @@ class Map
     //   West (left)                                              East (right)
     //   water | waterfront road | block | street | block | ... | block   <- buildings touch the edge
     //
+    // Blocks and streets come in different sizes. Each block is cut into lots, and each lot gets a
+    // building: a plain rectangle, or an L, U or T shape (the cut-out part becomes a small plaza).
+    //
     // North, east and south: buildings go right up to the edge of the map, and every street that
     // would leave the map is closed by a roadblock. West: the streets end at the waterfront.
     void GenerateCity(Random rng)
@@ -92,64 +103,83 @@ class Map
         Fill(new Rect(0, 0, Width, Height), Tile.Road);
         Fill(new Rect(0, 0, waterWidth, Height), Tile.Water);
 
-        // 2) Cut the map into columns and rows of blocks.
+        // The player starts on the waterfront road, halfway down the map
+        SpawnX = waterWidth + RoadWidth / 2;
+        SpawnY = Height / 2;
+
+        // 2) Cut the map into columns and rows of blocks, with streets of varied widths in between.
         //    Columns start after the waterfront road; rows start at the very top of the map.
         int firstColumn = waterWidth + RoadWidth;
-        var columns = LayOutBlocks(firstColumn, Width - firstColumn);
-        var rows = LayOutBlocks(0, Height);
+        var (columns, columnStreets) = LayOutBlocks(firstColumn, Width - firstColumn, rng);
+        var (rows, rowStreets) = LayOutBlocks(0, Height, rng);
 
+        buildings.Clear();
         foreach (var (blockX, blockW) in columns)
             foreach (var (blockY, blockH) in rows)
                 BuildBlock(new Rect(blockX, blockY, blockW, blockH), rng);
 
-        // Neon signs and lit windows come last, once every building stands:
-        // only then do we know which walls face the street
+        // Every building stands: now each one gets a door, then the neon signs and windows.
+        // (Both need the finished city, to know which walls face a street.)
+        PlaceDoors(rng);
         DecorateWalls(rng);
 
         // 3) Roadblocks where a street would leave the map.
-        //    North-south streets: the waterfront road, then every gap between two columns.
-        var streetsX = new List<int> { waterWidth };
-        for (int i = 0; i < columns.Count - 1; i++)
-            streetsX.Add(columns[i].Start + columns[i].Size);
+        //    North-south streets: the waterfront road, then every street between two columns.
+        var streetsX = new List<(int Start, int Size)> { (waterWidth, RoadWidth) };
+        streetsX.AddRange(columnStreets);
 
-        foreach (int streetX in streetsX)
+        foreach (var (streetX, streetW) in streetsX)
         {
-            Fill(new Rect(streetX, 0, RoadWidth, RoadblockDepth), Tile.Roadblock);                   // north end
-            Fill(new Rect(streetX, Height - RoadblockDepth, RoadWidth, RoadblockDepth), Tile.Roadblock);   // south end
+            Fill(new Rect(streetX, 0, streetW, RoadblockDepth), Tile.Roadblock);                         // north end
+            Fill(new Rect(streetX, Height - RoadblockDepth, streetW, RoadblockDepth), Tile.Roadblock);   // south end
         }
 
-        //    East-west streets: every gap between two rows, closed at the east end
+        //    East-west streets: closed at the east end
         //    (their west end opens onto the waterfront road, so it needs nothing)
-        for (int i = 0; i < rows.Count - 1; i++)
-        {
-            int streetY = rows[i].Start + rows[i].Size;
-            Fill(new Rect(Width - RoadblockDepth, streetY, RoadblockDepth, RoadWidth), Tile.Roadblock);
-        }
-
-        // 4) The player starts on the waterfront road, halfway down the map
-        SpawnX = waterWidth + RoadWidth / 2;
-        SpawnY = Height / 2;
+        foreach (var (streetY, streetH) in rowStreets)
+            Fill(new Rect(Width - RoadblockDepth, streetY, RoadblockDepth, streetH), Tile.Roadblock);
     }
 
-    // Cuts a length into blocks separated by streets, with no leftover space at either end.
-    // Returns the start and size of every block. The few extra tiles that don't make a whole
-    // block are shared out, one by one, to the first blocks (so blocks are 16 or 17 wide, say).
-    static List<(int Start, int Size)> LayOutBlocks(int origin, int length)
+    // Cuts a length into blocks of random sizes, separated by streets of random widths, with no
+    // leftover space at either end. Returns the blocks and the streets, each as (start, size).
+    static (List<(int Start, int Size)> Blocks, List<(int Start, int Size)> Streets)
+        LayOutBlocks(int origin, int length, Random rng)
     {
-        int count = Math.Max(1, (length + RoadWidth) / BlockPeriod);   // how many blocks fit
-        int blocksTotal = length - (count - 1) * RoadWidth;            // what's left once the streets are removed
-        int baseSize = blocksTotal / count;
-        int extra = blocksTotal % count;
-
         var blocks = new List<(int Start, int Size)>();
+        var streets = new List<(int Start, int Size)>();
+
         int position = origin;
-        for (int i = 0; i < count; i++)
+        int end = origin + length;
+
+        while (true)
         {
-            int size = baseSize + (i < extra ? 1 : 0);
+            int remaining = end - position;
+            int size = rng.Next(MinBlock, MaxBlock + 1);
+            int street = PickStreetWidth(rng);
+
+            // If another block (and the street before it) wouldn't fit after this one,
+            // this is the last block: it takes all the space that is left
+            if (remaining < size + street + MinBlock)
+            {
+                blocks.Add((position, remaining));
+                break;
+            }
+
             blocks.Add((position, size));
-            position += size + RoadWidth;
+            streets.Add((position + size, street));
+            position += size + street;
         }
-        return blocks;
+
+        return (blocks, streets);
+    }
+
+    // Most streets are 3 tiles wide, some are narrow alleys, some are wide avenues
+    static int PickStreetWidth(Random rng)
+    {
+        double roll = rng.NextDouble();
+        if (roll < NarrowStreetChance) return 2;
+        if (roll < NarrowStreetChance + AvenueChance) return 5;
+        return 3;
     }
 
     // Builds one city block: sidewalk, then either a tiny park or a set of buildings
@@ -175,45 +205,201 @@ class Map
             return;
         }
 
-        // Split the block into 1, 2 or 4 lots with optional cuts (each lot is at least MinLot wide/tall)
-        int cutX = inner.W >= 2 * MinLot && rng.NextDouble() < 0.6
-            ? rng.Next(MinLot, inner.W - MinLot + 1) : inner.W;
-        int cutY = inner.H >= 2 * MinLot && rng.NextDouble() < 0.6
-            ? rng.Next(MinLot, inner.H - MinLot + 1) : inner.H;
-
-        var columns = cutX == inner.W ? new[] { (0, inner.W) } : new[] { (0, cutX), (cutX, inner.W - cutX) };
-        var rows = cutY == inner.H ? new[] { (0, inner.H) } : new[] { (0, cutY), (cutY, inner.H - cutY) };
-
-        foreach (var (offsetX, lotW) in columns)
-            foreach (var (offsetY, lotH) in rows)
-                AddBuilding(new Rect(inner.X + offsetX, inner.Y + offsetY, lotW, lotH), inner, block, rng);
+        Subdivide(inner, rng);
     }
 
-    // Fills a whole lot with a building: walls around, floor inside, and a door if one can face a sidewalk
-    void AddBuilding(Rect lot, Rect inner, Rect block, Random rng)
+    // Cuts an area into lots (one building each) by splitting it in two, again and again
+    void Subdivide(Rect area, Random rng)
     {
-        for (int y = lot.Y; y < lot.Bottom; y++)
-            for (int x = lot.X; x < lot.Right; x++)
+        bool canSplitX = area.W >= 2 * MinLot;
+        bool canSplitY = area.H >= 2 * MinLot;
+        bool smallEnough = area.W * area.H <= MaxLotArea;
+
+        // Build here if the area can't be split any more, or (once it is small enough) by chance
+        if ((!canSplitX && !canSplitY) || (smallEnough && rng.NextDouble() < StopSplitChance))
+        {
+            BuildLot(area, rng);
+            return;
+        }
+
+        // Cut across the longer side (or the only side that can be cut), at a random position
+        if (canSplitX && (!canSplitY || area.W >= area.H))
+        {
+            int cut = rng.Next(MinLot, area.W - MinLot + 1);
+            Subdivide(new Rect(area.X, area.Y, cut, area.H), rng);
+            Subdivide(new Rect(area.X + cut, area.Y, area.W - cut, area.H), rng);
+        }
+        else
+        {
+            int cut = rng.Next(MinLot, area.H - MinLot + 1);
+            Subdivide(new Rect(area.X, area.Y, area.W, cut), rng);
+            Subdivide(new Rect(area.X, area.Y + cut, area.W, area.H - cut), rng);
+        }
+    }
+
+    // Builds one building on a lot. It fills the lot, or an L, U or T shape inside it.
+    void BuildLot(Rect lot, Random rng)
+    {
+        // 1) The footprint: which tiles of the lot belong to the building (at first, all of them)
+        var footprint = new bool[lot.H, lot.W];
+        for (int y = 0; y < lot.H; y++)
+            for (int x = 0; x < lot.W; x++)
+                footprint[y, x] = true;
+
+        // A big enough lot may get a shape: some rectangles are cut out of the footprint
+        if (lot.W >= 9 && lot.H >= 9 && rng.NextDouble() < ShapedChance)
+            foreach (Rect carve in ChooseCarves(lot.W, lot.H, rng))
+                for (int y = carve.Y; y < carve.Bottom; y++)
+                    for (int x = carve.X; x < carve.Right; x++)
+                        footprint[y, x] = false;
+
+        // 2) Turn the footprint into tiles
+        var walls = new List<(int X, int Y)>();
+
+        for (int ly = 0; ly < lot.H; ly++)
+            for (int lx = 0; lx < lot.W; lx++)
             {
-                bool onEdge = x == lot.X || x == lot.Right - 1 || y == lot.Y || y == lot.Bottom - 1;
-                tiles[y, x] = onEdge ? Tile.Wall : Tile.Floor;
+                int worldX = lot.X + lx;
+                int worldY = lot.Y + ly;
+
+                if (!footprint[ly, lx])
+                {
+                    tiles[worldY, worldX] = Tile.Sidewalk;   // the cut-out part of the lot: a small plaza
+                    continue;
+                }
+
+                // A wall is a footprint tile with at least one of its 8 neighbors outside the footprint
+                // (diagonals included, so the walls of a concave corner have no hole)
+                bool isWall = false;
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int nx = lx + dx, ny = ly + dy;
+                        if (nx < 0 || nx >= lot.W || ny < 0 || ny >= lot.H || !footprint[ny, nx])
+                            isWall = true;
+                    }
+
+                tiles[worldY, worldX] = isWall ? Tile.Wall : Tile.Floor;
+                if (isWall) walls.Add((worldX, worldY));
             }
 
-        // A side of the lot is "open" if it lies on the edge of the block AND a sidewalk ring runs along it
-        bool openBottom = lot.Bottom == inner.Bottom && inner.Bottom < block.Bottom;
-        bool openTop = lot.Y == inner.Y && inner.Y > block.Y;
-        bool openLeft = lot.X == inner.X && inner.X > block.X;
-        bool openRight = lot.Right == inner.Right && inner.Right < block.Right;
-
-        // Door on the first open side; a building with no open side stays sealed
-        if (openBottom) tiles[lot.Bottom - 1, lot.X + lot.W / 2] = Tile.Door;
-        else if (openTop) tiles[lot.Y, lot.X + lot.W / 2] = Tile.Door;
-        else if (openLeft) tiles[lot.Y + lot.H / 2, lot.X] = Tile.Door;
-        else if (openRight) tiles[lot.Y + lot.H / 2, lot.Right - 1] = Tile.Door;
+        buildings.Add(walls);
     }
+
+    // The rectangles to cut out of a (w x h) lot to give its building a shape (empty = plain rectangle).
+    // The shape is designed in one orientation, then randomly turned and mirrored.
+    static List<Rect> ChooseCarves(int w, int h, Random rng)
+    {
+        bool transpose = rng.Next(2) == 0;
+        bool flipX = rng.Next(2) == 0;
+        bool flipY = rng.Next(2) == 0;
+
+        // For a turned shape, design it on a (h x w) lot, then swap x and y
+        var designed = CarveShape(transpose ? h : w, transpose ? w : h, rng);
+
+        var carves = new List<Rect>();
+        foreach (Rect rect in designed)
+        {
+            Rect r = transpose ? new Rect(rect.Y, rect.X, rect.H, rect.W) : rect;
+            if (flipX) r = r with { X = w - r.X - r.W };
+            if (flipY) r = r with { Y = h - r.Y - r.H };
+            carves.Add(r);
+        }
+        return carves;
+    }
+
+    // One shape, designed for a (w x h) lot, with the cut-outs on the top side. The numbers keep
+    // every arm of the building at least 4 tiles thick (so there is always room for a floor inside).
+    static List<Rect> CarveShape(int w, int h, Random rng)
+    {
+        var carves = new List<Rect>();
+
+        switch (rng.Next(3))
+        {
+            case 0:   // L shape: one corner is cut out
+                if (w >= 9 && h >= 9)
+                    carves.Add(new Rect(0, 0, rng.Next(3, w - 3), rng.Next(3, h - 3)));
+                break;
+
+            case 1:   // U shape: a notch in the top side
+                if (w >= 12 && h >= 9)
+                {
+                    int notchW = rng.Next(3, w - 7);
+                    int notchX = rng.Next(4, w - notchW - 3);
+                    carves.Add(new Rect(notchX, 0, notchW, rng.Next(3, h - 3)));
+                }
+                break;
+
+            default:  // T shape: both top corners are cut out, leaving a stem in the middle
+                if (w >= 13 && h >= 9)
+                {
+                    int stem = rng.Next(4, w - 5);
+                    int cutLeft = rng.Next(3, w - stem - 2);
+                    int cutRight = w - stem - cutLeft;
+                    int cutHeight = rng.Next(3, h - 3);
+                    carves.Add(new Rect(0, 0, cutLeft, cutHeight));
+                    carves.Add(new Rect(w - cutRight, 0, cutRight, cutHeight));
+                }
+                break;
+        }
+
+        return carves;
+    }
+
+    // ── Doors and decoration (after all the buildings are built) ──
 
     // The four neon sign colors; each one is equally likely
     static readonly Tile[] NeonTiles = { Tile.NeonPink, Tile.NeonYellow, Tile.NeonCyan, Tile.NeonPurple };
+
+    // Gives every building a door on a wall that faces ground the player can walk to.
+    // A building with no such wall (for example one surrounded by other buildings) stays sealed.
+    void PlaceDoors(Random rng)
+    {
+        bool[,] reachable = FindReachableGround();
+
+        // Open ground outside that the player can really get to (not an enclosed courtyard)
+        bool IsReachableOutdoor(int x, int y) => IsOutdoor(x, y) && reachable[y, x];
+
+        foreach (var walls in buildings)
+        {
+            var candidates = new List<(int X, int Y)>();
+            foreach (var (x, y) in walls)
+                if (IsFlatWallFacing(x, y, IsReachableOutdoor))
+                    candidates.Add((x, y));
+
+            if (candidates.Count == 0) continue;
+
+            var (doorX, doorY) = candidates[rng.Next(candidates.Count)];
+            tiles[doorY, doorX] = Tile.Door;
+        }
+    }
+
+    // Flood fill from the spawn point: which tiles can the player walk to over open ground?
+    bool[,] FindReachableGround()
+    {
+        var reachable = new bool[Height, Width];
+        var queue = new Queue<(int X, int Y)>();
+
+        reachable[SpawnY, SpawnX] = true;
+        queue.Enqueue((SpawnX, SpawnY));
+
+        while (queue.Count > 0)
+        {
+            var (cx, cy) = queue.Dequeue();
+
+            foreach (var (dx, dy) in Directions)
+            {
+                int nx = cx + dx, ny = cy + dy;
+                if (nx < 0 || nx >= Width || ny < 0 || ny >= Height) continue;
+                if (reachable[ny, nx] || TileInfo.IsSolid(tiles[ny, nx])) continue;
+
+                reachable[ny, nx] = true;
+                queue.Enqueue((nx, ny));
+            }
+        }
+
+        return reachable;
+    }
 
     // Adds neon signs and lit windows, but only on walls that face the outside.
     // Walls shared between two buildings, corners and the edge of the map stay plain.
@@ -223,14 +409,7 @@ class Map
             for (int x = 1; x < Width - 1; x++)
             {
                 if (tiles[y, x] != Tile.Wall) continue;
-
-                // A "flat" piece of wall has the outside on one side, and more wall on both sides along it
-                bool flatWall =
-                    (IsOutdoor(x, y - 1) && IsWall(x - 1, y) && IsWall(x + 1, y)) ||   // faces north
-                    (IsOutdoor(x, y + 1) && IsWall(x - 1, y) && IsWall(x + 1, y)) ||   // faces south
-                    (IsOutdoor(x - 1, y) && IsWall(x, y - 1) && IsWall(x, y + 1)) ||   // faces west
-                    (IsOutdoor(x + 1, y) && IsWall(x, y - 1) && IsWall(x, y + 1));     // faces east
-                if (!flatWall) continue;
+                if (!IsFlatWallFacing(x, y, IsOutdoor)) continue;
 
                 double roll = rng.NextDouble();
                 if (roll < NeonChance)
@@ -238,6 +417,18 @@ class Map
                 else if (roll < NeonChance + WindowChance)
                     tiles[y, x] = Tile.Window;
             }
+    }
+
+    // True for a "flat" piece of wall (not a corner): open ground on one side, more wall on both
+    // sides along it. "isOpen" says what counts as open ground.
+    bool IsFlatWallFacing(int x, int y, Func<int, int, bool> isOpen)
+    {
+        if (x < 1 || y < 1 || x >= Width - 1 || y >= Height - 1) return false;
+
+        return (isOpen(x, y - 1) && IsWall(x - 1, y) && IsWall(x + 1, y))     // faces north
+            || (isOpen(x, y + 1) && IsWall(x - 1, y) && IsWall(x + 1, y))     // faces south
+            || (isOpen(x - 1, y) && IsWall(x, y - 1) && IsWall(x, y + 1))     // faces west
+            || (isOpen(x + 1, y) && IsWall(x, y - 1) && IsWall(x, y + 1));    // faces east
     }
 
     // Part of a building's wall (plain, window or neon: a decorated tile is still wall)
