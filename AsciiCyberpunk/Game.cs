@@ -5,12 +5,15 @@ namespace AsciiCyberpunk;
 // ───────────────────────── Game ─────────────────────────
 class Game
 {
-    int playerX = 1;
-    int playerY = 1;
-    readonly Map map = new(300, 150);   // <- keep the map size you were using
+    int playerX ;
+    int playerY ;
+    readonly Map map = new(200, 100);   // <- keep the map size you were using
 
     public void Run()
     {
+        playerX = map.SpawnX;
+        playerY = map.SpawnY;
+        
         Console.CursorVisible = false;
         Console.Clear();
 
