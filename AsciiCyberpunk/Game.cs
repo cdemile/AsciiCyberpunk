@@ -37,10 +37,14 @@ class Game
             // Chaque touche donne un déplacement (dx, dy)
             var (dx, dy) = key switch
             {
-                ConsoleKey.UpArrow or ConsoleKey.W => (0, -1),
-                ConsoleKey.DownArrow or ConsoleKey.S => (0, 1),
-                ConsoleKey.LeftArrow or ConsoleKey.A => (-1, 0),
-                ConsoleKey.RightArrow or ConsoleKey.D => (1, 0),
+                ConsoleKey.UpArrow or ConsoleKey.NumPad8 => (0, -1),
+                ConsoleKey.DownArrow or ConsoleKey.NumPad2 => (0, 1),
+                ConsoleKey.LeftArrow or ConsoleKey.NumPad4 => (-1, 0),
+                ConsoleKey.RightArrow or ConsoleKey.NumPad6 => (1, 0),
+                ConsoleKey.UpArrow or ConsoleKey.NumPad1 => (-1, 1),
+                ConsoleKey.DownArrow or ConsoleKey.NumPad3 => (1, 1),
+                ConsoleKey.LeftArrow or ConsoleKey.NumPad7 => (-1, -1),
+                ConsoleKey.RightArrow or ConsoleKey.NumPad9 => (1, -1),
                 _ => (0, 0)
             };
 

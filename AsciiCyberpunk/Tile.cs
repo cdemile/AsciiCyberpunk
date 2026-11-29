@@ -6,6 +6,9 @@ namespace AsciiCyberpunk;
 // A color: red, green and blue, each from 0 to 255 (true color, 16.7 million possibilities)
 readonly record struct Rgb(byte R, byte G, byte B)
 {
+    // The three values in one number (0xRRGGBB): handy to compare or store colors quickly
+    public int Packed => (R << 16) | (G << 8) | B;
+
     // Brighter (positive amount) or darker (negative): adds the same amount to red, green and blue
     public Rgb Shift(int amount) =>
         new Rgb(ClampToByte(R + amount), ClampToByte(G + amount), ClampToByte(B + amount));
@@ -105,10 +108,10 @@ static class TileInfo
 
         // Same character as a wall, so buildings keep their shape, but bright and glowing
         Tile.Window     => new TileStyle('#', Palette.Window, Palette.Window.Dim(LitBackground)),
-        Tile.NeonPink   => new TileStyle('#', Palette.NeonPink, Palette.NeonPink.Dim(LitBackground)),
-        Tile.NeonYellow => new TileStyle('#', Palette.NeonYellow, Palette.NeonYellow.Dim(LitBackground)),
-        Tile.NeonCyan   => new TileStyle('#', Palette.NeonCyan, Palette.NeonCyan.Dim(LitBackground)),
-        Tile.NeonPurple => new TileStyle('#', Palette.NeonPurple, Palette.NeonPurple.Dim(LitBackground)),
+        Tile.NeonPink   => new TileStyle('=', Palette.NeonPink, Palette.NeonPink.Dim(LitBackground)),
+        Tile.NeonYellow => new TileStyle('=', Palette.NeonYellow, Palette.NeonYellow.Dim(LitBackground)),
+        Tile.NeonCyan   => new TileStyle('=', Palette.NeonCyan, Palette.NeonCyan.Dim(LitBackground)),
+        Tile.NeonPurple => new TileStyle('=', Palette.NeonPurple, Palette.NeonPurple.Dim(LitBackground)),
 
         _               => new TileStyle('?', Palette.Unknown)
     };

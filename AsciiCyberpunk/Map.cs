@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
 
 namespace AsciiCyberpunk;
 
@@ -27,21 +30,23 @@ class Map
         public int Bottom => Y + H;
     }
 
+    // One screen cell, ready to draw: a character and its colors, each packed as 0xRRGGBB (Bg = -1: no background)
+    readonly record struct Cell(char Glyph, int Fg, int Bg);
+
     // ── City tuning: play with these numbers ──
     const int WaterWidth = 12;         // width of the sea on the west side
     const int RoadWidth = 3;           // width of the waterfront road
-    const int MinBlock = 12;           // smallest city block, in tiles (sidewalk included)
-    const int MaxBlock = 22;           // largest city block (the last one of a row can be a bit larger)
-    const double NarrowStreetChance = 0.15;   // chance that a street is a narrow alley (2 tiles)
-    const double AvenueChance = 0.20;         // chance that a street is a wide avenue (5 tiles); the rest are 3 tiles
+    const int AvenueWidth = 4;         // width of the long main streets
+    const int MaxBlockDepth = 11;      // no land is farther than this from a street (lower = more streets, smaller blocks)
+    const double ThroughStreetChance = 0.45;   // extra streets: chance to cross to another street (otherwise: a dead end)
+    const int MaxBranches = 400;       // safety limit on the number of extra streets
     const int MinLot = 6;              // smallest building (walls included)
-    const int MaxLotArea = 300;        // a lot bigger than this (in tiles) is always split again
-    const double StopSplitChance = 0.6;   // below that size, chance to stop splitting and build
+    const int MaxLotSide = 14;         // usual largest building side (a building can end up a bit bigger, see PackBuildings)
     const double ShapedChance = 0.7;   // chance that a big enough lot gets an L, U or T shape
-    const double ParkChance = 0.04;    // chance that a block is a tiny park instead of buildings
+    const double ParkChance = 0.04;    // chance that a lot is a tiny park instead of a building
     const double NeonChance = 0.06;    // chance that a street-facing wall tile is a neon sign
-    const int RoadblockDepth = 2;      // thickness of the roadblocks at the edge of the map
     const double WindowChance = 0.15;  // chance that a street-facing wall tile is a lit window
+    const int RoadblockDepth = 2;      // thickness of the roadblocks at the edge of the map
 
     // ── Look tuning ──
     const int ShadeScale = 6;          // size of the brightness patches, in tiles (bigger = larger, softer patches)
@@ -63,10 +68,26 @@ class Map
     // ANSI escape codes: "ESC [" starts a command (color, cursor move, erase...)
     // Colors use the true color form: ESC[38;2;R;G;Bm (text) and ESC[48;2;R;G;Bm (background)
     const string Esc = "\u001b[";
-    static readonly string LeftMargin = new string(' ', MarginLeft);
 
-    // The whole frame is built in this one buffer, reused every frame (no new allocation each time)
-    readonly System.Text.StringBuilder frame = new();
+    // ── Drawing state ──
+    const int BridgeGap = 6;            // unchanged cells are rewritten (not skipped) when the gap between two changes is this small
+    const int FlushThreshold = 30000;   // the frame is sent to the console in pieces of about this many characters
+    static readonly bool ShowDrawStats = false;   // true: the HUD shows how long the last draw took and how much data it sent
+
+    readonly Cell[] look;               // how every tile of the world looks (index = y * Width + x), worked out once
+    Cell[] current = Array.Empty<Cell>();    // the cells of the frame being drawn (viewport size)
+    Cell[] previous = Array.Empty<Cell>();   // the cells of the last frame, to find what changed
+    bool previousValid;                 // false = the screen doesn't match "previous": redraw everything
+    int viewWidthNow, viewHeightNow;
+    int currentFg, currentBg;           // the colors currently set in the console while building a frame
+    int bytesThisFrame;
+    double lastDrawMs;
+    int lastDrawBytes;
+
+    // The frame is built here as text, then sent to the console in one write (reused every frame)
+    readonly StringBuilder frame = new();
+    readonly Stream stdout = Console.OpenStandardOutput();
+    byte[] output = new byte[1 << 16];
 
     public Map(int width, int height)
     {
@@ -75,6 +96,7 @@ class Map
         tiles = new Tile[height, width];
         shade = new sbyte[height, width];
         glow = new Rgb[height, width];
+        look = new Cell[width * height];
 
         // new Random() = a different map every run; new Random(42) = the same map every run
         var rng = new Random();
@@ -82,164 +104,362 @@ class Map
         GenerateCity(rng);
         GenerateShades(rng);   // brightness variation (the "stains")
         GenerateGlow();        // neon light: needs the tiles to exist, so it comes last
+        BakeLook();            // works out the final look of every tile, once
     }
 
     // ───────────────────────── City generation ─────────────────────────
     //
-    //   West (left)                                              East (right)
-    //   water | waterfront road | block | street | block | ... | block   <- buildings touch the edge
-    //
-    // Blocks and streets come in different sizes. Each block is cut into lots, and each lot gets a
-    // building: a plain rectangle, or an L, U or T shape (the cut-out part becomes a small plaza).
+    //  1. Streets come first: the waterfront road, a few long avenues that bend, then extra streets
+    //     wherever a big stretch of land is still far from any street. Some of those cross all the way
+    //     to another street, others stop short: dead ends.
+    //  2. Sidewalks are laid along every street.
+    //  3. The land that is left is packed with buildings of all sizes (and a few tiny parks).
+    //  4. Doors, neon signs and windows, and roadblocks where a street runs off the map.
     //
     // North, east and south: buildings go right up to the edge of the map, and every street that
-    // would leave the map is closed by a roadblock. West: the streets end at the waterfront.
+    // runs off the map is closed by a roadblock. West: the sea.
     void GenerateCity(Random rng)
     {
         int waterWidth = Math.Min(WaterWidth, Width / 4);
 
-        // 1) Everything starts as road, the sea is stamped on the west side.
-        //    Blocks are drawn over the road, so what's left between them becomes the streets.
-        Fill(new Rect(0, 0, Width, Height), Tile.Road);
+        // All the land starts as bare ground (Empty); the sea is stamped on the west side
+        Fill(new Rect(0, 0, Width, Height), Tile.Empty);
         Fill(new Rect(0, 0, waterWidth, Height), Tile.Water);
 
         // The player starts on the waterfront road, halfway down the map
         SpawnX = waterWidth + RoadWidth / 2;
         SpawnY = Height / 2;
 
-        // 2) Cut the map into columns and rows of blocks, with streets of varied widths in between.
-        //    Columns start after the waterfront road; rows start at the very top of the map.
-        int firstColumn = waterWidth + RoadWidth;
-        var (columns, columnStreets) = LayOutBlocks(firstColumn, Width - firstColumn, rng);
-        var (rows, rowStreets) = LayOutBlocks(0, Height, rng);
+        BuildStreets(waterWidth, rng);
+        LaySidewalks();
 
         buildings.Clear();
-        foreach (var (blockX, blockW) in columns)
-            foreach (var (blockY, blockH) in rows)
-                BuildBlock(new Rect(blockX, blockY, blockW, blockH), rng);
+        PackBuildings(rng);
 
         // Every building stands: now each one gets a door, then the neon signs and windows.
         // (Both need the finished city, to know which walls face a street.)
         PlaceDoors(rng);
         DecorateWalls(rng);
-
-        // 3) Roadblocks where a street would leave the map.
-        //    North-south streets: the waterfront road, then every street between two columns.
-        var streetsX = new List<(int Start, int Size)> { (waterWidth, RoadWidth) };
-        streetsX.AddRange(columnStreets);
-
-        foreach (var (streetX, streetW) in streetsX)
-        {
-            Fill(new Rect(streetX, 0, streetW, RoadblockDepth), Tile.Roadblock);                         // north end
-            Fill(new Rect(streetX, Height - RoadblockDepth, streetW, RoadblockDepth), Tile.Roadblock);   // south end
-        }
-
-        //    East-west streets: closed at the east end
-        //    (their west end opens onto the waterfront road, so it needs nothing)
-        foreach (var (streetY, streetH) in rowStreets)
-            Fill(new Rect(Width - RoadblockDepth, streetY, RoadblockDepth, streetH), Tile.Roadblock);
+        PlaceRoadblocks();
     }
 
-    // Cuts a length into blocks of random sizes, separated by streets of random widths, with no
-    // leftover space at either end. Returns the blocks and the streets, each as (start, size).
-    static (List<(int Start, int Size)> Blocks, List<(int Start, int Size)> Streets)
-        LayOutBlocks(int origin, int length, Random rng)
+    // ── Streets ──
+
+    void BuildStreets(int waterWidth, Random rng)
     {
-        var blocks = new List<(int Start, int Size)>();
-        var streets = new List<(int Start, int Size)>();
+        int firstColumn = waterWidth + RoadWidth;
 
-        int position = origin;
-        int end = origin + length;
+        // The waterfront road, along the sea
+        PaintRoad(new Rect(waterWidth, 0, RoadWidth, Height));
 
-        while (true)
+        // Two long east-west avenues and two long north-south avenues. They bend: now and then
+        // they shift sideways by a few tiles, which makes a turn.
+        foreach (double fraction in new[] { 0.30, 0.70 })
         {
-            int remaining = end - position;
-            int size = rng.Next(MinBlock, MaxBlock + 1);
-            int street = PickStreetWidth(rng);
+            int across = (int)(Height * fraction) + rng.Next(-6, 7);
+            PaintStreet(true, firstColumn, Width, across, AvenueWidth, 0.8, 8, 4, Height - 4, rng);
+        }
+        foreach (double fraction in new[] { 0.38, 0.72 })
+        {
+            int across = firstColumn + (int)((Width - firstColumn) * fraction) + rng.Next(-8, 9);
+            PaintStreet(false, 0, Height, across, AvenueWidth, 0.8, 8, firstColumn + 4, Width - 4, rng);
+        }
 
-            // If another block (and the street before it) wouldn't fit after this one,
-            // this is the last block: it takes all the space that is left
-            if (remaining < size + street + MinBlock)
+        // Extra streets into the places that are still too far from any street
+        FillDeepPockets(rng);
+    }
+
+    // Paints a street along one axis, from start to end, as straight pieces 14 to 32 tiles long.
+    // Between two pieces the street may "jog": it shifts sideways by a few tiles, making a turn.
+    //   horizontal  true = runs east-west (start/end are x positions), false = north-south (y positions)
+    //   across      where the street starts on the other axis (its top row, or its left column)
+    //   minAcross / maxAcross   the street never leaves this range on the other axis
+    void PaintStreet(bool horizontal, int start, int end, int across, int width,
+                     double jogChance, int jogMax, int minAcross, int maxAcross, Random rng)
+    {
+        int limit = Math.Max(minAcross, maxAcross - width);
+        int position = start;
+        int offset = Math.Clamp(across, minAcross, limit);
+
+        while (position < end)
+        {
+            int length = Math.Min(end - position, rng.Next(14, 33));
+            PaintRoad(horizontal ? new Rect(position, offset, length, width)
+                                 : new Rect(offset, position, width, length));
+            position += length;
+            if (position >= end) break;
+
+            if (rng.NextDouble() < jogChance)
             {
-                blocks.Add((position, remaining));
-                break;
+                int newOffset = Math.Clamp(offset + rng.Next(-jogMax, jogMax + 1), minAcross, limit);
+
+                // A short crosswise piece joins the old position to the new one
+                int low = Math.Min(offset, newOffset);
+                int span = Math.Abs(newOffset - offset) + width;
+                PaintRoad(horizontal ? new Rect(position, low, width, span)
+                                     : new Rect(low, position, span, width));
+                offset = newOffset;
+            }
+        }
+    }
+
+    // Paints road on a rectangle (never over the sea, never outside the map)
+    void PaintRoad(Rect area)
+    {
+        for (int y = Math.Max(0, area.Y); y < Math.Min(Height, area.Bottom); y++)
+            for (int x = Math.Max(0, area.X); x < Math.Min(Width, area.Right); x++)
+                if (tiles[y, x] != Tile.Water)
+                    tiles[y, x] = Tile.Road;
+    }
+
+    // While some land is more than MaxBlockDepth tiles away from every street, add a street into it.
+    // The street starts at the nearest street and runs in a straight line to that far point.
+    // It then either carries on until it meets another street (a through street)
+    // or stops a few tiles after the far point (a dead end).
+    void FillDeepPockets(Random rng)
+    {
+        var ignored = new bool[Height, Width];   // pockets we couldn't connect: we don't try them again
+
+        for (int attempt = 0; attempt < MaxBranches; attempt++)
+        {
+            int[,] distance = DistanceToRoad();
+
+            // The land tile that is farthest from any street
+            int best = 0, deepX = -1, deepY = -1;
+            for (int y = 0; y < Height; y++)
+                for (int x = 0; x < Width; x++)
+                    if (!ignored[y, x] && distance[y, x] != int.MaxValue && distance[y, x] > best)
+                    {
+                        best = distance[y, x];
+                        deepX = x;
+                        deepY = y;
+                    }
+
+            if (best <= MaxBlockDepth) return;   // every part of the city is close enough to a street
+
+            // The nearest street in a straight line from there, looking in each of the 4 directions
+            int nearest = int.MaxValue, dirX = 0, dirY = 0;
+            foreach (var (dx, dy) in Directions)
+            {
+                int steps = StepsToRoad(deepX, deepY, dx, dy);
+                if (steps >= 0 && steps < nearest)
+                {
+                    nearest = steps;
+                    dirX = dx;
+                    dirY = dy;
+                }
             }
 
-            blocks.Add((position, size));
-            streets.Add((position + size, street));
-            position += size + street;
-        }
+            if (nearest == int.MaxValue)
+            {
+                // No straight way to a street from here: leave this pocket as it is
+                for (int y = deepY - MaxBlockDepth; y <= deepY + MaxBlockDepth; y++)
+                    for (int x = deepX - MaxBlockDepth; x <= deepX + MaxBlockDepth; x++)
+                        if (InBounds(x, y)) ignored[y, x] = true;
+                continue;
+            }
 
-        return (blocks, streets);
+            int width = rng.Next(2, 4);        // 2 or 3 tiles wide
+            bool horizontal = dirY == 0;       // the street runs towards the street we found
+
+            // Where the new street ends
+            int endX, endY;
+            if (rng.NextDouble() < ThroughStreetChance)
+            {
+                // Through street: carry on past the far point, until another street, the sea or the map edge
+                int x = deepX, y = deepY;
+                while (InBounds(x - dirX, y - dirY)
+                       && tiles[y - dirY, x - dirX] != Tile.Water
+                       && tiles[y - dirY, x - dirX] != Tile.Road)
+                {
+                    x -= dirX;
+                    y -= dirY;
+                }
+                endX = x;
+                endY = y;
+            }
+            else
+            {
+                // Dead end: stops 0 to 3 tiles after the far point
+                endX = deepX - dirX * rng.Next(0, 4);
+                endY = deepY - dirY * rng.Next(0, 4);
+            }
+
+            // The street goes from the street we found (roadX, roadY) to its end
+            int roadX = deepX + dirX * nearest;
+            int roadY = deepY + dirY * nearest;
+            int x0 = Math.Min(roadX, endX), x1 = Math.Max(roadX, endX);
+            int y0 = Math.Min(roadY, endY), y1 = Math.Max(roadY, endY);
+
+            if (horizontal)
+                PaintStreet(true, x0, x1 + 1, deepY - width / 2, width, 0.5, 3, 1, Height - 1, rng);
+            else
+                PaintStreet(false, y0, y1 + 1, deepX - width / 2, width, 0.5, 3, 1, Width - 1, rng);
+        }
     }
 
-    // Most streets are 3 tiles wide, some are narrow alleys, some are wide avenues
-    static int PickStreetWidth(Random rng)
+    // Number of steps from (x, y) to the first street in a straight line, or -1 if the sea
+    // or the edge of the map comes first
+    int StepsToRoad(int x, int y, int dx, int dy)
     {
-        double roll = rng.NextDouble();
-        if (roll < NarrowStreetChance) return 2;
-        if (roll < NarrowStreetChance + AvenueChance) return 5;
-        return 3;
+        int steps = 0;
+        while (InBounds(x, y) && tiles[y, x] != Tile.Water && tiles[y, x] != Tile.Road)
+        {
+            x += dx;
+            y += dy;
+            steps++;
+        }
+        return InBounds(x, y) && tiles[y, x] == Tile.Road ? steps : -1;
     }
 
-    // Builds one city block: sidewalk, then either a tiny park or a set of buildings
-    void BuildBlock(Rect block, Random rng)
+    // For every land tile: how many steps to the nearest street (int.MaxValue for the sea)
+    int[,] DistanceToRoad()
     {
-        Fill(block, Tile.Sidewalk);
+        var distance = new int[Height, Width];
+        var queue = new Queue<(int X, int Y)>();
 
-        // A 1-tile ring of sidewalk surrounds the block, except on the sides that touch the
-        // edge of the map: there the buildings go right up to the edge of the world.
-        int left = 1;                                  // west side: always a street or the waterfront
-        int right = block.Right < Width ? 1 : 0;
-        int top = block.Y > 0 ? 1 : 0;
-        int bottom = block.Bottom < Height ? 1 : 0;
+        for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+            {
+                if (tiles[y, x] == Tile.Road)
+                {
+                    distance[y, x] = 0;
+                    queue.Enqueue((x, y));
+                }
+                else
+                {
+                    distance[y, x] = int.MaxValue;
+                }
+            }
 
-        var inner = new Rect(block.X + left, block.Y + top,
-                             block.W - left - right, block.H - top - bottom);
-        if (inner.W < MinLot || inner.H < MinLot) return;   // too small for a building
-
-        if (rng.NextDouble() < ParkChance)
+        while (queue.Count > 0)
         {
-            Fill(inner, Tile.Grass);
-            PlantTrees(inner, rng);
-            return;
+            var (cx, cy) = queue.Dequeue();
+
+            foreach (var (dx, dy) in Directions)
+            {
+                int nx = cx + dx, ny = cy + dy;
+                if (!InBounds(nx, ny) || tiles[ny, nx] == Tile.Water) continue;
+                if (distance[ny, nx] <= distance[cy, cx] + 1) continue;
+
+                distance[ny, nx] = distance[cy, cx] + 1;
+                queue.Enqueue((nx, ny));
+            }
         }
 
-        Subdivide(inner, rng);
+        return distance;
     }
 
-    // Cuts an area into lots (one building each) by splitting it in two, again and again
-    void Subdivide(Rect area, Random rng)
+    bool InBounds(int x, int y) => x >= 0 && x < Width && y >= 0 && y < Height;
+
+    // Where a street runs off the map (north, east or south) it is closed by a roadblock.
+    // On the west side the streets end at the sea, which needs no roadblock.
+    void PlaceRoadblocks()
     {
-        bool canSplitX = area.W >= 2 * MinLot;
-        bool canSplitY = area.H >= 2 * MinLot;
-        bool smallEnough = area.W * area.H <= MaxLotArea;
-
-        // Build here if the area can't be split any more, or (once it is small enough) by chance
-        if ((!canSplitX && !canSplitY) || (smallEnough && rng.NextDouble() < StopSplitChance))
-        {
-            BuildLot(area, rng);
-            return;
-        }
-
-        // Cut across the longer side (or the only side that can be cut), at a random position
-        if (canSplitX && (!canSplitY || area.W >= area.H))
-        {
-            int cut = rng.Next(MinLot, area.W - MinLot + 1);
-            Subdivide(new Rect(area.X, area.Y, cut, area.H), rng);
-            Subdivide(new Rect(area.X + cut, area.Y, area.W - cut, area.H), rng);
-        }
-        else
-        {
-            int cut = rng.Next(MinLot, area.H - MinLot + 1);
-            Subdivide(new Rect(area.X, area.Y, area.W, cut), rng);
-            Subdivide(new Rect(area.X, area.Y + cut, area.W, area.H - cut), rng);
-        }
+        for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+                if (tiles[y, x] == Tile.Road
+                    && (y < RoadblockDepth || y >= Height - RoadblockDepth || x >= Width - RoadblockDepth))
+                    tiles[y, x] = Tile.Roadblock;
     }
 
-    // Builds one building on a lot. It fills the lot, or an L, U or T shape inside it.
+    // ── Sidewalks and buildings ──
+
+    // Bare ground that touches a street (even by a corner) becomes sidewalk
+    void LaySidewalks()
+    {
+        for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+            {
+                if (tiles[y, x] != Tile.Empty) continue;
+
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                        if (InBounds(x + dx, y + dy) && tiles[y + dy, x + dx] == Tile.Road)
+                            tiles[y, x] = Tile.Sidewalk;
+            }
+    }
+
+    // Packs the free land (bare ground left between the sidewalks) with buildings.
+    // Going through the map row by row, the first free tile found becomes the top-left corner of a lot
+    // of random size, as big as the free space allows. Because every lot is placed against the ones
+    // before it, the buildings fit together tightly, whatever the shape of the land.
+    // Strips of land too narrow for a building stay bare ground.
+    void PackBuildings(Random rng)
+    {
+        var free = new bool[Height, Width];
+        for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+                free[y, x] = tiles[y, x] == Tile.Empty;
+
+        for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+            {
+                if (!free[y, x]) continue;
+
+                // Width: random, but never leaving a sliver on the right that is too narrow to use
+                int availableW = RunRight(free, x, y);
+                if (availableW < MinLot) { free[y, x] = false; continue; }   // too narrow: stays bare ground
+
+                int w = rng.Next(MinLot, Math.Min(MaxLotSide, availableW) + 1);
+                if (availableW - w < MinLot) w = availableW;
+
+                // Height: how far down this width stays free (narrow the lot if it is too short)
+                int availableH = AvailableHeight(free, x, y, w);
+                while (availableH < MinLot && w > MinLot)
+                {
+                    w--;
+                    availableH = AvailableHeight(free, x, y, w);
+                }
+                if (availableH < MinLot) { free[y, x] = false; continue; }
+
+                int h = rng.Next(MinLot, Math.Min(MaxLotSide, availableH) + 1);
+                if (availableH - h < MinLot) h = availableH;
+
+                for (int j = y; j < y + h; j++)
+                    for (int i = x; i < x + w; i++)
+                        free[j, i] = false;
+
+                BuildLot(new Rect(x, y, w, h), rng);
+            }
+    }
+
+    // Free tiles in a row, starting at (x, y) and going right
+    static int RunRight(bool[,] free, int x, int y)
+    {
+        int count = 0;
+        while (x + count < free.GetLength(1) && free[y, x + count]) count++;
+        return count;
+    }
+
+    // Free tiles in a column, starting at (x, y) and going down
+    static int RunDown(bool[,] free, int x, int y)
+    {
+        int count = 0;
+        while (y + count < free.GetLength(0) && free[y + count, x]) count++;
+        return count;
+    }
+
+    // How many rows down a lot of this width, starting at (x, y), stays free
+    static int AvailableHeight(bool[,] free, int x, int y, int width)
+    {
+        int height = int.MaxValue;
+        for (int i = 0; i < width; i++)
+            height = Math.Min(height, RunDown(free, x + i, y));
+        return height;
+    }
+
+    // Builds one building on a lot (or, now and then, a tiny park). The building fills the lot,
+    // or an L, U or T shape inside it.
     void BuildLot(Rect lot, Random rng)
     {
+        if (rng.NextDouble() < ParkChance)
+        {
+            Fill(lot, Tile.Grass);
+            PlantTrees(lot, rng);
+            return;
+        }
+
         // 1) The footprint: which tiles of the lot belong to the building (at first, all of them)
         var footprint = new bool[lot.H, lot.W];
         for (int y = 0; y < lot.H; y++)
@@ -619,18 +839,52 @@ class Map
 
     // ── Drawing ──
 
+    // Works out how every tile of the world looks (its character and colors, with the brightness shade
+    // and the neon glow applied), once. Drawing then only copies ready-made cells.
+    // If a tile changes later in the game (a wall destroyed...), call BakeCell for that tile.
+    void BakeLook()
+    {
+        for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+                BakeCell(x, y);
+    }
+
+    void BakeCell(int x, int y)
+    {
+        TileStyle style = TileInfo.Look(tiles[y, x]);
+
+        int shift = shade[y, x] * style.Variation;
+        Rgb fg = style.Fg.Shift(shift);
+        Rgb? bg = style.Bg?.Shift(shift);
+
+        // Add the light cast by neon signs nearby
+        Rgb light = glow[y, x];
+        if (light != default)
+            bg = (bg ?? new Rgb(0, 0, 0)) + light;
+
+        look[y * Width + x] = new Cell(style.Glyph, fg.Packed, bg is Rgb b ? b.Packed : -1);
+    }
+
     // True if the console size changed since the last Draw (the game uses it to know it must redraw)
     public bool WindowResized =>
         Console.WindowWidth != lastWindowW || Console.WindowHeight != lastWindowH;
 
+    // Forget what is on the screen: the next Draw redraws everything.
+    // Call this after anything else has written on the console (a menu, a message...).
+    public void Invalidate() => previousValid = false;
+
     public void Draw(int playerX, int playerY)
     {
-        // If the console was resized, clear it once to remove leftovers
+        long startTicks = Stopwatch.GetTimestamp();
+        bytesThisFrame = 0;
+
+        // If the console was resized, clear it once and redraw everything
         if (WindowResized)
         {
             Console.Clear();
             lastWindowW = Console.WindowWidth;
             lastWindowH = Console.WindowHeight;
+            previousValid = false;
         }
 
         // Size of the visible part of the world ("viewport"): a share of the window,
@@ -642,83 +896,147 @@ class Map
         int viewW = Math.Min(Math.Min(Width, maxViewW), (int)(Console.WindowWidth * ViewWidthPercent));
         int viewH = Math.Min(Math.Min(Height, maxViewH), (int)(Console.WindowHeight * ViewHeightPercent));
 
+        // The cell buffers follow the size of the viewport
+        if (viewW != viewWidthNow || viewH != viewHeightNow)
+        {
+            viewWidthNow = viewW;
+            viewHeightNow = viewH;
+            current = new Cell[viewW * viewH];
+            previous = new Cell[viewW * viewH];
+            previousValid = false;
+        }
+
         // Top-left corner of the viewport in world coordinates, clamped to the map edges
         int camX = Math.Clamp(playerX - viewW / 2, 0, Width - viewW);
         int camY = Math.Clamp(playerY - viewH / 2, 0, Height - viewH);
 
-        // Build the WHOLE frame (cursor move + colors + characters + HUD) as one string,
-        // then send it to the console with a single Console.Write.
-        // Talking to the console is the slow part, so the fewer calls, the faster the draw.
-        frame.Clear();
-        frame.Append(Esc).Append(MarginTop + 1).Append(";1H");   // move the cursor to the top-left of the viewport
+        // 1) The cells of this frame: a row-by-row copy from the baked world, then the player on top
+        for (int y = 0; y < viewH; y++)
+            Array.Copy(look, (camY + y) * Width + camX, current, y * viewW, viewW);
 
-        // The colors currently active in the console (null = not chosen yet / the default background)
-        Rgb? currentFg = null;
-        Rgb? currentBg = null;
+        int playerCol = playerX - camX, playerRow = playerY - camY;
+        if (playerCol >= 0 && playerCol < viewW && playerRow >= 0 && playerRow < viewH)
+        {
+            int i = playerRow * viewW + playerCol;
+            current[i] = new Cell('@', Palette.Player.Packed, current[i].Bg);   // keeps the tile's background
+        }
+
+        // 2) Write only what changed since the last frame. For each stretch of changed cells the cursor
+        //    is moved once, then the cells are written. (The whole screen is written when previousValid is false.)
+        //    Colors are written as ANSI escape codes inside the text, and the whole frame is sent to the
+        //    console in as few writes as possible: talking to the console is the slow part.
+        frame.Append(Esc).Append("0m");   // start from the default colors
+        currentFg = -2;                   // "no color set yet"
+        currentBg = -1;                   // the default background
 
         for (int y = 0; y < viewH; y++)
         {
-            frame.Append(LeftMargin);   // blank space between the window edge and the viewport
+            if (frame.Length > FlushThreshold) FlushFrame();
 
-            for (int x = 0; x < viewW; x++)
+            int row = y * viewW;
+            int x = 0;
+
+            while (x < viewW)
             {
-                // Screen position (x, y) -> world position (worldX, worldY)
-                int worldX = camX + x;
-                int worldY = camY + y;
+                if (!Changed(row + x)) { x++; continue; }
 
-                // How this tile looks, with the brightness shade of this spot applied
-                TileStyle style = TileInfo.Look(tiles[worldY, worldX]);
-                int shift = shade[worldY, worldX] * style.Variation;
-                char glyph = style.Glyph;
-                Rgb fg = style.Fg.Shift(shift);
-                Rgb? bg = style.Bg?.Shift(shift);
+                // A stretch of changed cells starts here
+                AppendMove(MarginLeft + x, MarginTop + y);
 
-                // Add the light cast by neon signs nearby
-                Rgb light = glow[worldY, worldX];
-                if (light != default)
-                    bg = (bg ?? new Rgb(0, 0, 0)) + light;
-
-                // The player is drawn on top of the tile (and keeps its background)
-                if (worldX == playerX && worldY == playerY)
+                while (x < viewW)
                 {
-                    glyph = '@';
-                    fg = Palette.Player;
-                }
+                    if (Changed(row + x))
+                    {
+                        WriteCell(row + x);
+                        x++;
+                        continue;
+                    }
 
-                // Only emit a color code when a color actually changes
-                if (fg != currentFg)
-                {
-                    frame.Append(Esc).Append("38;2;")
-                         .Append(fg.R).Append(';').Append(fg.G).Append(';').Append(fg.B).Append('m');
-                    currentFg = fg;
+                    // Unchanged cells: if the next change is close, rewrite these cells too
+                    // (cheaper than moving the cursor again); otherwise the stretch ends here
+                    int gap = 1;
+                    while (x + gap < viewW && gap <= BridgeGap && !Changed(row + x + gap)) gap++;
+
+                    if (x + gap < viewW && gap <= BridgeGap)
+                    {
+                        for (int k = 0; k < gap; k++) WriteCell(row + x + k);
+                        x += gap;
+                    }
+                    else break;
                 }
-                if (bg != currentBg)
-                {
-                    if (bg is Rgb b)
-                        frame.Append(Esc).Append("48;2;")
-                             .Append(b.R).Append(';').Append(b.G).Append(';').Append(b.B).Append('m');
-                    else
-                        frame.Append(Esc).Append("49m");   // back to the default background
-                    currentBg = bg;
-                }
-                frame.Append(glyph);
             }
-
-            // Back to the default background before the line break, so it can't spill over the margin
-            if (currentBg != null)
-            {
-                frame.Append(Esc).Append("49m");
-                currentBg = null;
-            }
-            frame.AppendLine();
         }
 
-        // HUD, right under the viewport. "ESC[0m" resets the color, "ESC[K" erases the rest of the
-        // line (so no PadRight is needed to remove leftovers when the text gets shorter)
+        // 3) HUD, right under the viewport. "ESC[0m" resets the colors, "ESC[K" erases the rest of the line
         frame.Append(Esc).Append("0m");
-        frame.Append(LeftMargin).Append($"Position: ({playerX}, {playerY})").Append(Esc).Append('K').AppendLine();
-        frame.Append(LeftMargin).Append("Move: arrows or WASD   Quit: Q").Append(Esc).Append('K').AppendLine();
 
-        Console.Write(frame.ToString());
+        AppendMove(MarginLeft, MarginTop + viewH);
+        frame.Append($"Position: ({playerX}, {playerY})").Append(Esc).Append('K');
+
+        AppendMove(MarginLeft, MarginTop + viewH + 1);
+        frame.Append("Move: arrows or WASD   Quit: Q");
+        if (ShowDrawStats)
+            frame.Append($"   [draw {lastDrawMs:F1} ms, {lastDrawBytes / 1024.0:F0} KB]");
+        frame.Append(Esc).Append('K');
+
+        FlushFrame();
+
+        // The frame we just drew becomes the reference for the next one
+        (previous, current) = (current, previous);
+        previousValid = true;
+
+        lastDrawMs = Stopwatch.GetElapsedTime(startTicks).TotalMilliseconds;
+        lastDrawBytes = bytesThisFrame;
+    }
+
+    bool Changed(int index) => !previousValid || current[index] != previous[index];
+
+    // Writes one cell, preceded by the color codes it needs (only the ones that differ from the current colors)
+    void WriteCell(int index)
+    {
+        Cell cell = current[index];
+
+        if (cell.Fg != currentFg)
+        {
+            AppendColor(38, cell.Fg);
+            currentFg = cell.Fg;
+        }
+
+        if (cell.Bg != currentBg)
+        {
+            if (cell.Bg < 0) frame.Append(Esc).Append("49m");   // back to the default background
+            else AppendColor(48, cell.Bg);
+            currentBg = cell.Bg;
+        }
+
+        frame.Append(cell.Glyph);
+    }
+
+    // ANSI true color: ESC[38;2;R;G;Bm sets the text color, ESC[48;2;R;G;Bm the background color
+    void AppendColor(int code, int packed) =>
+        frame.Append(Esc).Append(code).Append(";2;")
+             .Append((packed >> 16) & 255).Append(';').Append((packed >> 8) & 255).Append(';').Append(packed & 255)
+             .Append('m');
+
+    // Moves the cursor to a column and a row of the window (both counted from 0)
+    void AppendMove(int column, int row) =>
+        frame.Append(Esc).Append(row + 1).Append(';').Append(column + 1).Append('H');
+
+    // Sends what has been built so far to the console, in ONE write
+    // (all the characters are plain ASCII, so one byte each: no big string is created)
+    void FlushFrame()
+    {
+        if (frame.Length == 0) return;
+        if (output.Length < frame.Length) output = new byte[frame.Length * 2];
+
+        int length = 0;
+        foreach (ReadOnlyMemory<char> chunk in frame.GetChunks())
+            length += Encoding.ASCII.GetBytes(chunk.Span, output.AsSpan(length));
+
+        stdout.Write(output, 0, length);
+        stdout.Flush();
+
+        bytesThisFrame += length;
+        frame.Clear();
     }
 }
