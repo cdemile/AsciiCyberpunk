@@ -38,7 +38,7 @@ class Map
     readonly record struct Cell(char Glyph, int Fg, int Bg);
 
     // ── Vision tuning ──
-    const int SightRadius = 14;                  // how far the player can see, in tiles
+    const int SightRadius = 10;                  // how far the player can see, in tiles
     const double RememberedBrightness = 0.35;    // how bright a remembered tile is drawn (0 = invisible, 1 = normal)
     const double LitRoomChance = 0.5;   // chance that a building is lit (otherwise only adjacent tiles are visible)
     const int DarkSightRadius = 2;      // how far the player sees in the dark, in tiles
@@ -877,7 +877,11 @@ class Map
         for (int y = 0; y < Height; y++)
             for (int x = 0; x < Width; x++)
                 if (glow[y, x] != default) lit[y, x] = true;
+
+        // Uncomment to make every hall lit (only the rooms then vary):
+        // if (tiles[y, x] == Tile.HallFloor) lit[y, x] = true;
     }
+
 
     // ── Gameplay ──
 
@@ -1040,7 +1044,7 @@ class Map
         frame.Append($"Position: ({playerX}, {playerY})").Append(Esc).Append('K');
 
         AppendMove(MarginLeft, MarginTop + viewH + 1);
-        frame.Append("Move: arrows or WASD   Quit: Q");
+        frame.Append("Move: numpad   Quit: Q");
         if (ShowDrawStats)
             frame.Append($"   [draw {lastDrawMs:F1} ms, {lastDrawBytes / 1024.0:F0} KB]");
         frame.Append(Esc).Append('K');
