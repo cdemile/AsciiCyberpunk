@@ -7,7 +7,7 @@ class Game
 {
     int playerX ;
     int playerY ;
-    readonly Map map = new(200, 100);   // <- keep the map size you were using
+    readonly Map map = new(140, 70);  
 
     public void Run()
     {
@@ -24,6 +24,7 @@ class Game
             // Only draw when something changed: nothing to redraw if the player walked into a wall
             if (needsRedraw)
             {
+                map.UpdateVision(playerX, playerY);
                 map.Draw(playerX, playerY);
 
                 // Throw away key presses that piled up while we were drawing
@@ -37,14 +38,18 @@ class Game
             // Chaque touche donne un déplacement (dx, dy)
             var (dx, dy) = key switch
             {
-                ConsoleKey.UpArrow or ConsoleKey.NumPad8 => (0, -1),
-                ConsoleKey.DownArrow or ConsoleKey.NumPad2 => (0, 1),
-                ConsoleKey.LeftArrow or ConsoleKey.NumPad4 => (-1, 0),
-                ConsoleKey.RightArrow or ConsoleKey.NumPad6 => (1, 0),
-                ConsoleKey.UpArrow or ConsoleKey.NumPad1 => (-1, 1),
-                ConsoleKey.DownArrow or ConsoleKey.NumPad3 => (1, 1),
-                ConsoleKey.LeftArrow or ConsoleKey.NumPad7 => (-1, -1),
-                ConsoleKey.RightArrow or ConsoleKey.NumPad9 => (1, -1),
+                ConsoleKey.NumPad7 => (-1, -1),
+                ConsoleKey.NumPad8 => (0, -1),
+                ConsoleKey.NumPad9 => (1, -1),
+
+                ConsoleKey.NumPad4 => (-1, 0),
+                ConsoleKey.NumPad6 => (1, 0),
+
+                ConsoleKey.NumPad1 => (-1, 1),
+                ConsoleKey.NumPad2 => (0, 1),
+                ConsoleKey.NumPad3 => (1, 1),
+                
+                
                 _ => (0, 0)
             };
 

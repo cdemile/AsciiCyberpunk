@@ -31,27 +31,27 @@ readonly record struct Rgb(byte R, byte G, byte B)
 static class Palette
 {
     // Nature
-    public static readonly Rgb Grass      = new(145, 170, 90);
-    public static readonly Rgb Tree       = new(135, 110, 46);
-    public static readonly Rgb Water      = new(25, 55, 105);
-    public static readonly Rgb Ground     = new(165, 125, 105);     // bare ground
+    public static readonly Rgb Grass = new(145, 170, 90);
+    public static readonly Rgb Tree = new(135, 110, 46);
+    public static readonly Rgb Water = new(25, 55, 105);
+    public static readonly Rgb Ground = new(165, 125, 105);     // bare ground
 
     // City
-    public static readonly Rgb Road       = new(35, 35, 45);
-    public static readonly Rgb Sidewalk   = new(75, 75, 65);
-    public static readonly Rgb Wall       = new(120, 115, 100);
-    public static readonly Rgb Floor      = new(165, 125, 105);
-    public static readonly Rgb Door       = new(185, 185, 185);
-    public static readonly Rgb Roadblock  = new(231, 72, 86);
-    public static readonly Rgb NeonPink   = new(180, 0, 158);
+    public static readonly Rgb Road = new(35, 35, 45);
+    public static readonly Rgb Sidewalk = new(75, 75, 65);
+    public static readonly Rgb Wall = new(120, 115, 100);
+    public static readonly Rgb Floor = new(165, 125, 105);
+    public static readonly Rgb Door = new(185, 185, 185);
+    public static readonly Rgb Roadblock = new(231, 72, 86);
+    public static readonly Rgb NeonPink = new(180, 0, 158);
     public static readonly Rgb NeonYellow = new(249, 241, 165);
-    public static readonly Rgb NeonCyan   = new(28, 186, 255);
+    public static readonly Rgb NeonCyan = new(28, 186, 255);
     public static readonly Rgb NeonPurple = new(157, 0, 189);
-    public static readonly Rgb Window     = new(255, 190, 70);      // lit window
+    public static readonly Rgb Window = new(255, 190, 70);      // lit window
 
     // Other
-    public static readonly Rgb Player     = new(242, 242, 242);
-    public static readonly Rgb Unknown    = new(180, 0, 158);     // tile with no entry in Look(): easy to spot
+    public static readonly Rgb Player = new(242, 242, 242);
+    public static readonly Rgb Unknown = new(180, 0, 158);     // tile with no entry in Look(): easy to spot
 }
 
 // ───────────────────────── Tile ─────────────────────────
@@ -59,19 +59,13 @@ static class Palette
 // To add a new kind of tile: add a name here, a color in Palette, then one line in Look() and (if it blocks) in IsSolid().
 enum Tile : byte
 {
-    // Nature
-    Grass,
-    Tree,
-    Water,
     Empty,      // bare ground
 
     // City
-    Road,
-    Sidewalk,
+    HallFloor,
     Wall,
-    Floor,      // inside a building
+    Floor,      // inside a room
     Door,
-    Roadblock,  // closes a street where it leaves the map
     NeonPink,   // glowing signs on building walls (they also light up the ground around them)
     NeonYellow,
     NeonCyan,
@@ -94,31 +88,26 @@ static class TileInfo
 
     public static TileStyle Look(Tile tile) => tile switch
     {
-        Tile.Grass      => new TileStyle('"', Palette.Grass, Variation: 6),
-        Tile.Tree       => new TileStyle('T', Palette.Tree, Variation: 5),
-        Tile.Water      => new TileStyle('~', Palette.Water, Variation: 6),
-        Tile.Empty      => new TileStyle(',', Palette.Ground, Variation: 5),
+        Tile.Empty => new TileStyle(' ', Palette.Ground, Variation: 5),
 
-        Tile.Road       => new TileStyle('.', Palette.Road, Variation: 3),
-        Tile.Sidewalk   => new TileStyle(':', Palette.Sidewalk, Variation: 4),
-        Tile.Wall       => new TileStyle('#', Palette.Wall, Variation: 5),
-        Tile.Floor      => new TileStyle('.', Palette.Floor, Variation: 3),
-        Tile.Door       => new TileStyle('+', Palette.Door),
-        Tile.Roadblock  => new TileStyle('X', Palette.Roadblock),
+        Tile.HallFloor => new TileStyle('.', Palette.Road, Variation: 3),
+        Tile.Wall => new TileStyle('#', Palette.Wall, Variation: 5),
+        Tile.Floor => new TileStyle('.', Palette.Floor, Variation: 3),
+        Tile.Door => new TileStyle('+', Palette.Door),
 
         // Same character as a wall, so buildings keep their shape, but bright and glowing
-        Tile.Window     => new TileStyle('#', Palette.Window, Palette.Window.Dim(LitBackground)),
-        Tile.NeonPink   => new TileStyle('=', Palette.NeonPink, Palette.NeonPink.Dim(LitBackground)),
+        Tile.Window => new TileStyle('#', Palette.Window, Palette.Window.Dim(LitBackground)),
+        Tile.NeonPink => new TileStyle('=', Palette.NeonPink, Palette.NeonPink.Dim(LitBackground)),
         Tile.NeonYellow => new TileStyle('=', Palette.NeonYellow, Palette.NeonYellow.Dim(LitBackground)),
-        Tile.NeonCyan   => new TileStyle('=', Palette.NeonCyan, Palette.NeonCyan.Dim(LitBackground)),
+        Tile.NeonCyan => new TileStyle('=', Palette.NeonCyan, Palette.NeonCyan.Dim(LitBackground)),
         Tile.NeonPurple => new TileStyle('=', Palette.NeonPurple, Palette.NeonPurple.Dim(LitBackground)),
 
-        _               => new TileStyle('?', Palette.Unknown)
+        _ => new TileStyle('?', Palette.Unknown)
     };
 
     // Solid tiles block the player
     public static bool IsSolid(Tile tile) =>
-        tile is Tile.Wall or Tile.Tree or Tile.Water or Tile.Roadblock or Tile.Window || IsLightSource(tile);
+        tile is Tile.Wall or Tile.Window || IsLightSource(tile);
 
     // Tiles that cast colored light on the ground around them (the four neon colors)
     public static bool IsLightSource(Tile tile) =>
@@ -129,4 +118,8 @@ static class TileInfo
     // (so light can enter a building through its door, but never through its walls)
     public static bool BlocksLight(Tile tile) =>
         tile is Tile.Wall or Tile.Window || IsLightSource(tile);
+
+    // Walls, neon signs and closed doors block sight. Windows do not.
+    public static bool BlocksSight(Tile tile) =>
+        (BlocksLight(tile) && tile != Tile.Window) || tile == Tile.Door;
 }

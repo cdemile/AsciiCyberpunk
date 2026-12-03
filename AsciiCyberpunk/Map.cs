@@ -13,7 +13,11 @@ class Map
     public int Height { get; }
     readonly Tile[,] tiles;   // [ligne, colonne] = [y, x]
     readonly sbyte[,] shade;  // brightness step of each spot (-ShadeLevels..+ShadeLevels): gives the "stains"
-    readonly Rgb[,] glow;     // colored light that neon signs cast on the ground around them
+    readonly Rgb[,] glow;     // colored light that neon signs cast on the ground around them\
+    readonly Fov fov;                    // what the player can see now, and what they have seen before
+    readonly bool[,] lit;   // [y, x] true = this tile is lit: it can be seen from far away
+    readonly Cell[] dimLook;             // the faded look of every tile, for remembered tiles
+    static readonly Cell Unseen = new(' ', 0, -1);
     int lastWindowW, lastWindowH;
 
     // The wall tiles of every building (one list per building), used to give each one a door
@@ -33,30 +37,33 @@ class Map
     // One screen cell, ready to draw: a character and its colors, each packed as 0xRRGGBB (Bg = -1: no background)
     readonly record struct Cell(char Glyph, int Fg, int Bg);
 
+    // ── Vision tuning ──
+    const int SightRadius = 14;                  // how far the player can see, in tiles
+    const double RememberedBrightness = 0.35;    // how bright a remembered tile is drawn (0 = invisible, 1 = normal)
+    const double LitRoomChance = 0.5;   // chance that a building is lit (otherwise only adjacent tiles are visible)
+    const int DarkSightRadius = 2;      // how far the player sees in the dark, in tiles
+
     // ── City tuning: play with these numbers ──
-    const int WaterWidth = 12;         // width of the sea on the west side
-    const int RoadWidth = 3;           // width of the waterfront road
-    const int AvenueWidth = 4;         // width of the long main streets
-    const int MaxBlockDepth = 11;      // no land is farther than this from a street (lower = more streets, smaller blocks)
-    const double ThroughStreetChance = 0.45;   // extra streets: chance to cross to another street (otherwise: a dead end)
-    const int MaxBranches = 400;       // safety limit on the number of extra streets
+    const double ShareWallChance = 0.5;   // chance, per side, that the next room shares this room's wall (otherwise a 1-tile alley is left)
+    const int SmallLot = 4;               // smallest building in the gap-filling pass (2x2 floor inside)
+    const int EdgeWidth = 1;         // width of the wall on the sides
+    const int HallWidth = 3;           // width of the left side hall
+    const int AvenueWidth = 3;         // width of the long main halls
+    const int MaxBlockDepth = 5;      // no land is farther than this from a hall (lower = more halls, smaller blocks)
+    const double ThroughHallChance = 0.45;   // extra halls: chance to cross to another hall (otherwise: a dead end)
+    const int MaxBranches = 400;       // safety limit on the number of extra halls
     const int MinLot = 6;              // smallest building (walls included)
     const int MaxLotSide = 14;         // usual largest building side (a building can end up a bit bigger, see PackBuildings)
     const double ShapedChance = 0.7;   // chance that a big enough lot gets an L, U or T shape
-    const double ParkChance = 0.04;    // chance that a lot is a tiny park instead of a building
-    const double NeonChance = 0.06;    // chance that a street-facing wall tile is a neon sign
-    const double WindowChance = 0.15;  // chance that a street-facing wall tile is a lit window
-    const int RoadblockDepth = 2;      // thickness of the roadblocks at the edge of the map
+    const double NeonChance = 0.06;    // chance that a hall-facing wall tile is a neon sign
+    const double InternalDoorChance = 0.4;   // chance that a wall shared by two rooms gets a door between them
+    const double WindowChance = 0.15;  // chance that a hall-facing wall tile is a lit window
 
     // ── Look tuning ──
     const int ShadeScale = 6;          // size of the brightness patches, in tiles (bigger = larger, softer patches)
     const int ShadeLevels = 3;         // brightness steps each way (0 = no variation at all)
     const int GlowRadius = 2;          // how far neon light reaches, in tiles (walls stop it)
     const double GlowStrength = 0.30;  // light right next to a neon sign (0.0 to 1.0); it fades with distance
-
-    // ── Wilderness tuning (used by GenerateWilderness, for future outdoor maps) ──
-    const double GrassChance = 0.45;   // starting proportion of grass (0.0 to 1.0)
-    const int SmoothingPasses = 4;     // more passes = bigger, smoother patches
 
     // Viewport layout: size relative to the window, and space around it
     const double ViewWidthPercent = 0.60;    // viewport width  = 60% of the window width
@@ -97,84 +104,90 @@ class Map
         shade = new sbyte[height, width];
         glow = new Rgb[height, width];
         look = new Cell[width * height];
+        dimLook = new Cell[width * height];
+        fov = new Fov(width, height);
+        lit = new bool[height, width];
+
 
         // new Random() = a different map every run; new Random(42) = the same map every run
         var rng = new Random();
 
-        GenerateCity(rng);
+        GenerateFloor(rng);
         GenerateShades(rng);   // brightness variation (the "stains")
         GenerateGlow();        // neon light: needs the tiles to exist, so it comes last
+        MarkGlowLit();
         BakeLook();            // works out the final look of every tile, once
     }
 
     // ───────────────────────── City generation ─────────────────────────
     //
-    //  1. Streets come first: the waterfront road, a few long avenues that bend, then extra streets
-    //     wherever a big stretch of land is still far from any street. Some of those cross all the way
-    //     to another street, others stop short: dead ends.
-    //  2. Sidewalks are laid along every street.
-    //  3. The land that is left is packed with buildings of all sizes (and a few tiny parks).
-    //  4. Doors, neon signs and windows, and roadblocks where a street runs off the map.
+    //  1. Halls come first: A few long halls that bend, then extra halls in between
+    //     wherever a big stretch of land is still far from any hall. Some of those cross all the way
+    //     to another hall, others stop short: dead ends.
+    //  3. The land that is left is packed with rooms of all sizes.
+    //  4. Doors, neon signs and windows.
     //
-    // North, east and south: buildings go right up to the edge of the map, and every street that
-    // runs off the map is closed by a roadblock. West: the sea.
-    void GenerateCity(Random rng)
+    void GenerateFloor(Random rng)
     {
-        int waterWidth = Math.Min(WaterWidth, Width / 4);
+        int edgeWidth = Math.Min(EdgeWidth, Width / 4);
 
-        // All the land starts as bare ground (Empty); the sea is stamped on the west side
+        // All the land starts as bare ground (Empty); the wall is stamped on all sides
         Fill(new Rect(0, 0, Width, Height), Tile.Empty);
-        Fill(new Rect(0, 0, waterWidth, Height), Tile.Water);
+        Fill(new Rect(0, 0, edgeWidth, Height), Tile.Wall);                      // west
+        Fill(new Rect(Width - edgeWidth, 0, edgeWidth, Height), Tile.Wall);      // east
+        Fill(new Rect(0, 0, Width, edgeWidth), Tile.Wall);                       // north
+        Fill(new Rect(0, Height - edgeWidth, Width, edgeWidth), Tile.Wall);      // south
 
-        // The player starts on the waterfront road, halfway down the map
-        SpawnX = waterWidth + RoadWidth / 2;
+
+        // The player starts on the left side hall, halfway down the map
+        SpawnX = edgeWidth + HallWidth / 2;
         SpawnY = Height / 2;
 
-        BuildStreets(waterWidth, rng);
-        LaySidewalks();
+        BuildFloor(edgeWidth, rng);
 
         buildings.Clear();
-        PackBuildings(rng);
+        PackRooms(rng, MinLot, false);     // main pass: normal rooms, some separated by alleys
+        PackRooms(rng, SmallLot, true);    // second pass: small rooms in the leftover gaps
 
-        // Every building stands: now each one gets a door, then the neon signs and windows.
-        // (Both need the finished city, to know which walls face a street.)
+        // Every room is built: now each one gets a door, then the neon signs and windows.
+        // (Both need the finished city, to know which walls face a hall.)
         PlaceDoors(rng);
+        PlaceInternalDoors(rng);
         DecorateWalls(rng);
-        PlaceRoadblocks();
     }
 
-    // ── Streets ──
+    // ── halls ──
 
-    void BuildStreets(int waterWidth, Random rng)
+    void BuildFloor(int edgeWidth, Random rng)
     {
-        int firstColumn = waterWidth + RoadWidth;
+        int firstColumn = edgeWidth + HallWidth;
 
-        // The waterfront road, along the sea
-        PaintRoad(new Rect(waterWidth, 0, RoadWidth, Height));
+        // The edge hall, along the wall
+        PaintHall(new Rect(edgeWidth, 0, HallWidth, Height));
 
         // Two long east-west avenues and two long north-south avenues. They bend: now and then
         // they shift sideways by a few tiles, which makes a turn.
         foreach (double fraction in new[] { 0.30, 0.70 })
         {
             int across = (int)(Height * fraction) + rng.Next(-6, 7);
-            PaintStreet(true, firstColumn, Width, across, AvenueWidth, 0.8, 8, 4, Height - 4, rng);
+            PaintHalls(true, firstColumn, Width, across, AvenueWidth, 0.8, 8, 4, Height - 4, rng);
         }
         foreach (double fraction in new[] { 0.38, 0.72 })
         {
             int across = firstColumn + (int)((Width - firstColumn) * fraction) + rng.Next(-8, 9);
-            PaintStreet(false, 0, Height, across, AvenueWidth, 0.8, 8, firstColumn + 4, Width - 4, rng);
+            PaintHalls(false, 0, Height, across, AvenueWidth, 0.8, 8, firstColumn + 4, Width - 4, rng);
         }
 
-        // Extra streets into the places that are still too far from any street
+        // Extra halls into the places that are still too far from any hall
         FillDeepPockets(rng);
     }
 
-    // Paints a street along one axis, from start to end, as straight pieces 14 to 32 tiles long.
-    // Between two pieces the street may "jog": it shifts sideways by a few tiles, making a turn.
+    // Paints a hall along one axis, from start to end, as straight pieces 14 to 32 tiles long.
+    // Between two pieces the hall may "jog": it shifts sideways by a few tiles, making a turn.
     //   horizontal  true = runs east-west (start/end are x positions), false = north-south (y positions)
-    //   across      where the street starts on the other axis (its top row, or its left column)
-    //   minAcross / maxAcross   the street never leaves this range on the other axis
-    void PaintStreet(bool horizontal, int start, int end, int across, int width,
+    //   across      where the hall starts on the other axis (its top row, or its left column)
+    //   minAcross / maxAcross   the hall never leaves this range on the other axis
+    void PaintHalls(bool horizontal, int start, int end, int across, int width,
                      double jogChance, int jogMax, int minAcross, int maxAcross, Random rng)
     {
         int limit = Math.Max(minAcross, maxAcross - width);
@@ -184,7 +197,7 @@ class Map
         while (position < end)
         {
             int length = Math.Min(end - position, rng.Next(14, 33));
-            PaintRoad(horizontal ? new Rect(position, offset, length, width)
+            PaintHall(horizontal ? new Rect(position, offset, length, width)
                                  : new Rect(offset, position, width, length));
             position += length;
             if (position >= end) break;
@@ -196,25 +209,24 @@ class Map
                 // A short crosswise piece joins the old position to the new one
                 int low = Math.Min(offset, newOffset);
                 int span = Math.Abs(newOffset - offset) + width;
-                PaintRoad(horizontal ? new Rect(position, low, width, span)
+                PaintHall(horizontal ? new Rect(position, low, width, span)
                                      : new Rect(low, position, span, width));
                 offset = newOffset;
             }
         }
     }
 
-    // Paints road on a rectangle (never over the sea, never outside the map)
-    void PaintRoad(Rect area)
+    // Paints hall on a rectangle, but never over the outer wall or outside the map
+    void PaintHall(Rect area)
     {
-        for (int y = Math.Max(0, area.Y); y < Math.Min(Height, area.Bottom); y++)
-            for (int x = Math.Max(0, area.X); x < Math.Min(Width, area.Right); x++)
-                if (tiles[y, x] != Tile.Water)
-                    tiles[y, x] = Tile.Road;
+        for (int y = Math.Max(EdgeWidth, area.Y); y < Math.Min(Height - EdgeWidth, area.Bottom); y++)
+            for (int x = Math.Max(EdgeWidth, area.X); x < Math.Min(Width - EdgeWidth, area.Right); x++)
+                tiles[y, x] = Tile.HallFloor;
     }
 
-    // While some land is more than MaxBlockDepth tiles away from every street, add a street into it.
-    // The street starts at the nearest street and runs in a straight line to that far point.
-    // It then either carries on until it meets another street (a through street)
+    // While some land is more than MaxBlockDepth tiles away from every hall, add a hall into it.
+    // The hall starts at the nearest hall and runs in a straight line to that far point.
+    // It then either carries on until it meets another hall (a through hall)
     // or stops a few tiles after the far point (a dead end).
     void FillDeepPockets(Random rng)
     {
@@ -222,26 +234,27 @@ class Map
 
         for (int attempt = 0; attempt < MaxBranches; attempt++)
         {
-            int[,] distance = DistanceToRoad();
+            int[,] distance = DistanceToHall();
 
-            // The land tile that is farthest from any street
+            // The land tile that is farthest from any street (walls don't count as land)
             int best = 0, deepX = -1, deepY = -1;
             for (int y = 0; y < Height; y++)
                 for (int x = 0; x < Width; x++)
-                    if (!ignored[y, x] && distance[y, x] != int.MaxValue && distance[y, x] > best)
+                    if (!ignored[y, x] && tiles[y, x] != Tile.Wall
+                        && distance[y, x] != int.MaxValue && distance[y, x] > best)
                     {
                         best = distance[y, x];
                         deepX = x;
                         deepY = y;
                     }
 
-            if (best <= MaxBlockDepth) return;   // every part of the city is close enough to a street
+            if (best <= MaxBlockDepth) return;   // every part of the city is close enough to a hall
 
-            // The nearest street in a straight line from there, looking in each of the 4 directions
+            // The nearest hall in a straight line from there, looking in each of the 4 directions
             int nearest = int.MaxValue, dirX = 0, dirY = 0;
             foreach (var (dx, dy) in Directions)
             {
-                int steps = StepsToRoad(deepX, deepY, dx, dy);
+                int steps = StepsToHall(deepX, deepY, dx, dy);
                 if (steps >= 0 && steps < nearest)
                 {
                     nearest = steps;
@@ -252,7 +265,7 @@ class Map
 
             if (nearest == int.MaxValue)
             {
-                // No straight way to a street from here: leave this pocket as it is
+                // No straight way to a hall from here: leave this pocket as it is
                 for (int y = deepY - MaxBlockDepth; y <= deepY + MaxBlockDepth; y++)
                     for (int x = deepX - MaxBlockDepth; x <= deepX + MaxBlockDepth; x++)
                         if (InBounds(x, y)) ignored[y, x] = true;
@@ -260,17 +273,16 @@ class Map
             }
 
             int width = rng.Next(2, 4);        // 2 or 3 tiles wide
-            bool horizontal = dirY == 0;       // the street runs towards the street we found
+            bool horizontal = dirY == 0;       // the hall runs towards the hall we found
 
-            // Where the new street ends
+            // Where the new hall ends
             int endX, endY;
-            if (rng.NextDouble() < ThroughStreetChance)
+            if (rng.NextDouble() < ThroughHallChance)
             {
-                // Through street: carry on past the far point, until another street, the sea or the map edge
+                // Through hall: carry on past the far point, until another hall or the map edge
                 int x = deepX, y = deepY;
                 while (InBounds(x - dirX, y - dirY)
-                       && tiles[y - dirY, x - dirX] != Tile.Water
-                       && tiles[y - dirY, x - dirX] != Tile.Road)
+                       && tiles[y - dirY, x - dirX] != Tile.HallFloor)
                 {
                     x -= dirX;
                     y -= dirY;
@@ -285,35 +297,35 @@ class Map
                 endY = deepY - dirY * rng.Next(0, 4);
             }
 
-            // The street goes from the street we found (roadX, roadY) to its end
-            int roadX = deepX + dirX * nearest;
-            int roadY = deepY + dirY * nearest;
-            int x0 = Math.Min(roadX, endX), x1 = Math.Max(roadX, endX);
-            int y0 = Math.Min(roadY, endY), y1 = Math.Max(roadY, endY);
+            // The hall goes from the hall we found (hallX, hallY) to its end
+            int hallX = deepX + dirX * nearest;
+            int hallY = deepY + dirY * nearest;
+            int x0 = Math.Min(hallX, endX), x1 = Math.Max(hallX, endX);
+            int y0 = Math.Min(hallY, endY), y1 = Math.Max(hallY, endY);
 
             if (horizontal)
-                PaintStreet(true, x0, x1 + 1, deepY - width / 2, width, 0.5, 3, 1, Height - 1, rng);
+                PaintHalls(true, x0, x1 + 1, deepY - width / 2, width, 0.5, 3, 1, Height - 1, rng);
             else
-                PaintStreet(false, y0, y1 + 1, deepX - width / 2, width, 0.5, 3, 1, Width - 1, rng);
+                PaintHalls(false, y0, y1 + 1, deepX - width / 2, width, 0.5, 3, 1, Width - 1, rng);
         }
     }
 
-    // Number of steps from (x, y) to the first street in a straight line, or -1 if the sea
+    // Number of steps from (x, y) to the first hall in a straight line, or -1 if the edge of the map
     // or the edge of the map comes first
-    int StepsToRoad(int x, int y, int dx, int dy)
+    int StepsToHall(int x, int y, int dx, int dy)
     {
         int steps = 0;
-        while (InBounds(x, y) && tiles[y, x] != Tile.Water && tiles[y, x] != Tile.Road)
+        while (InBounds(x, y) && tiles[y, x] != Tile.HallFloor)
         {
             x += dx;
             y += dy;
             steps++;
         }
-        return InBounds(x, y) && tiles[y, x] == Tile.Road ? steps : -1;
+        return InBounds(x, y) && tiles[y, x] == Tile.HallFloor ? steps : -1;
     }
 
-    // For every land tile: how many steps to the nearest street (int.MaxValue for the sea)
-    int[,] DistanceToRoad()
+    // For every land tile: how many steps to the nearest hall (int.MaxValue for the edge of the map)
+    int[,] DistanceToHall()
     {
         var distance = new int[Height, Width];
         var queue = new Queue<(int X, int Y)>();
@@ -321,7 +333,7 @@ class Map
         for (int y = 0; y < Height; y++)
             for (int x = 0; x < Width; x++)
             {
-                if (tiles[y, x] == Tile.Road)
+                if (tiles[y, x] == Tile.HallFloor)
                 {
                     distance[y, x] = 0;
                     queue.Enqueue((x, y));
@@ -339,7 +351,7 @@ class Map
             foreach (var (dx, dy) in Directions)
             {
                 int nx = cx + dx, ny = cy + dy;
-                if (!InBounds(nx, ny) || tiles[ny, nx] == Tile.Water) continue;
+                if (!InBounds(nx, ny)) continue;
                 if (distance[ny, nx] <= distance[cy, cx] + 1) continue;
 
                 distance[ny, nx] = distance[cy, cx] + 1;
@@ -352,77 +364,80 @@ class Map
 
     bool InBounds(int x, int y) => x >= 0 && x < Width && y >= 0 && y < Height;
 
-    // Where a street runs off the map (north, east or south) it is closed by a roadblock.
-    // On the west side the streets end at the sea, which needs no roadblock.
-    void PlaceRoadblocks()
-    {
-        for (int y = 0; y < Height; y++)
-            for (int x = 0; x < Width; x++)
-                if (tiles[y, x] == Tile.Road
-                    && (y < RoadblockDepth || y >= Height - RoadblockDepth || x >= Width - RoadblockDepth))
-                    tiles[y, x] = Tile.Roadblock;
-    }
+    // ── Rooms ──
 
-    // ── Sidewalks and buildings ──
-
-    // Bare ground that touches a street (even by a corner) becomes sidewalk
-    void LaySidewalks()
-    {
-        for (int y = 0; y < Height; y++)
-            for (int x = 0; x < Width; x++)
-            {
-                if (tiles[y, x] != Tile.Empty) continue;
-
-                for (int dy = -1; dy <= 1; dy++)
-                    for (int dx = -1; dx <= 1; dx++)
-                        if (InBounds(x + dx, y + dy) && tiles[y + dy, x + dx] == Tile.Road)
-                            tiles[y, x] = Tile.Sidewalk;
-            }
-    }
-
-    // Packs the free land (bare ground left between the sidewalks) with buildings.
+    // Packs the free land (bare ground left between the halls) with rooms.
     // Going through the map row by row, the first free tile found becomes the top-left corner of a lot
     // of random size, as big as the free space allows. Because every lot is placed against the ones
     // before it, the buildings fit together tightly, whatever the shape of the land.
     // Strips of land too narrow for a building stay bare ground.
-    void PackBuildings(Random rng)
+    void PackRooms(Random rng, int minLot, bool fillGaps)
     {
         var free = new bool[Height, Width];
         for (int y = 0; y < Height; y++)
             for (int x = 0; x < Width; x++)
-                free[y, x] = tiles[y, x] == Tile.Empty;
+                free[y, x] = tiles[y, x] == Tile.Empty || IsBorderWall(x, y)
+                             || (fillGaps && tiles[y, x] == Tile.Wall);   // gap pass: may share any existing wall
 
         for (int y = 0; y < Height; y++)
             for (int x = 0; x < Width; x++)
             {
                 if (!free[y, x]) continue;
 
-                // Width: random, but never leaving a sliver on the right that is too narrow to use
                 int availableW = RunRight(free, x, y);
-                if (availableW < MinLot) { free[y, x] = false; continue; }   // too narrow: stays bare ground
+                if (availableW < minLot) { free[y, x] = false; continue; }
 
-                int w = rng.Next(MinLot, Math.Min(MaxLotSide, availableW) + 1);
-                if (availableW - w < MinLot) w = availableW;
+                int w = rng.Next(minLot, Math.Min(MaxLotSide, availableW) + 1);
+                if (availableW - w < minLot) w = availableW;
 
-                // Height: how far down this width stays free (narrow the lot if it is too short)
                 int availableH = AvailableHeight(free, x, y, w);
-                while (availableH < MinLot && w > MinLot)
+                while (availableH < minLot && w > minLot)
                 {
                     w--;
                     availableH = AvailableHeight(free, x, y, w);
                 }
-                if (availableH < MinLot) { free[y, x] = false; continue; }
+                if (availableH < minLot) { free[y, x] = false; continue; }
 
-                int h = rng.Next(MinLot, Math.Min(MaxLotSide, availableH) + 1);
-                if (availableH - h < MinLot) h = availableH;
+                int h = rng.Next(minLot, Math.Min(MaxLotSide, availableH) + 1);
+                if (availableH - h < minLot) h = availableH;
 
                 for (int j = y; j < y + h; j++)
                     for (int i = x; i < x + w; i++)
                         free[j, i] = false;
 
                 BuildLot(new Rect(x, y, w, h), rng);
+
+                // Right side: share the wall with the next room, or leave a one-tile alley
+                if (fillGaps || rng.NextDouble() < ShareWallChance)
+                {
+                    for (int j = y; j < y + h; j++)
+                        if (tiles[j, x + w - 1] == Tile.Wall) free[j, x + w - 1] = true;
+                }
+                else
+                {
+                    for (int j = y; j < y + h; j++)
+                        if (x + w < Width) free[j, x + w] = false;
+                }
+
+                // Bottom side: same
+                if (fillGaps || rng.NextDouble() < ShareWallChance)
+                {
+                    for (int i = x; i < x + w; i++)
+                        if (tiles[y + h - 1, i] == Tile.Wall) free[y + h - 1, i] = true;
+                }
+                else
+                {
+                    for (int i = x; i <= x + w; i++)
+                        if (y + h < Height && i < Width) free[y + h, i] = false;
+                }
             }
     }
+
+    // The innermost layer of the surrounding wall. Buildings may use it as their own outer wall.
+    bool IsBorderWall(int x, int y) =>
+        tiles[y, x] == Tile.Wall
+        && x >= EdgeWidth - 1 && x <= Width - EdgeWidth
+        && y >= EdgeWidth - 1 && y <= Height - EdgeWidth;
 
     // Free tiles in a row, starting at (x, y) and going right
     static int RunRight(bool[,] free, int x, int y)
@@ -453,12 +468,7 @@ class Map
     // or an L, U or T shape inside it.
     void BuildLot(Rect lot, Random rng)
     {
-        if (rng.NextDouble() < ParkChance)
-        {
-            Fill(lot, Tile.Grass);
-            PlantTrees(lot, rng);
-            return;
-        }
+        bool isLit = rng.NextDouble() < LitRoomChance;
 
         // 1) The footprint: which tiles of the lot belong to the building (at first, all of them)
         var footprint = new bool[lot.H, lot.W];
@@ -484,7 +494,9 @@ class Map
 
                 if (!footprint[ly, lx])
                 {
-                    tiles[worldY, worldX] = Tile.Sidewalk;   // the cut-out part of the lot: a small plaza
+                    // Keep a wall shared with a neighbouring building; otherwise it's a small plaza
+                    if (tiles[worldY, worldX] != Tile.Wall)
+                        tiles[worldY, worldX] = Tile.HallFloor;
                     continue;
                 }
 
@@ -500,6 +512,7 @@ class Map
                     }
 
                 tiles[worldY, worldX] = isWall ? Tile.Wall : Tile.Floor;
+                if (isLit) lit[worldY, worldX] = true;   // never reset: a wall shared with a lit room stays lit
                 if (isWall) walls.Add((worldX, worldY));
             }
 
@@ -578,13 +591,13 @@ class Map
         bool[,] reachable = FindReachableGround();
 
         // Open ground outside that the player can really get to (not an enclosed courtyard)
-        bool IsReachableOutdoor(int x, int y) => IsOutdoor(x, y) && reachable[y, x];
+        bool IsReachableHall(int x, int y) => IsHall(x, y) && reachable[y, x];
 
         foreach (var walls in buildings)
         {
             var candidates = new List<(int X, int Y)>();
             foreach (var (x, y) in walls)
-                if (IsFlatWallFacing(x, y, IsReachableOutdoor))
+                if (IsFlatWallFacing(x, y, IsReachableHall) && HasFloorBehind(x, y, IsReachableHall))
                     candidates.Add((x, y));
 
             if (candidates.Count == 0) continue;
@@ -592,6 +605,104 @@ class Map
             var (doorX, doorY) = candidates[rng.Next(candidates.Count)];
             tiles[doorY, doorX] = Tile.Door;
         }
+    }
+
+    // True if, on the side of this wall tile that faces open ground, the 3 tiles on the opposite
+    // (inside) side are all room floor: the door will open into a real room, not into another wall
+    bool HasFloorBehind(int x, int y, Func<int, int, bool> isOpen)
+    {
+        foreach (var (dx, dy) in Directions)
+        {
+            if (!isOpen(x + dx, y + dy)) continue;   // this is not the side facing the outside
+
+            // (px, py) runs along the wall
+            int px = dy, py = dx;
+            bool allFloor = true;
+            for (int d = 0; d <= 0; d++)   // was -1 to 1: only the tile right behind the door
+            {
+                int ix = x - dx + px * d, iy = y - dy + py * d;
+                if (!InBounds(ix, iy) || tiles[iy, ix] != Tile.Floor) allFloor = false;
+            }
+            if (allFloor) return true;
+        }
+        return false;
+    }
+
+    // Gives some of the walls shared by two rooms a door, so those rooms are linked.
+    // A shared wall is a wall tile with room floor on both opposite sides. Each stretch of
+    // shared wall (a run of such tiles along one wall) is rolled ONCE: it gets at most one door.
+    void PlaceInternalDoors(Random rng)
+    {
+        // Horizontal walls: floor above and below, wall left and right. Scan each row, left to right.
+        for (int y = 1; y < Height - 1; y++)
+        {
+            var run = new List<(int X, int Y)>();
+            for (int x = 1; x <= Width - 1; x++)
+            {
+                bool shared = x < Width - 1
+                    && tiles[y, x] == Tile.Wall
+                    && tiles[y - 1, x] == Tile.Floor && tiles[y + 1, x] == Tile.Floor
+                    && IsWall(x - 1, y) && IsWall(x + 1, y);
+
+                if (shared) { run.Add((x, y)); continue; }
+                DoorOnRun(run, true, rng);   // the stretch ended: roll for it
+            }
+        }
+
+        // Vertical walls: floor left and right, wall above and below. Scan each column, top to bottom.
+        for (int x = 1; x < Width - 1; x++)
+        {
+            var run = new List<(int X, int Y)>();
+            for (int y = 1; y <= Height - 1; y++)
+            {
+                bool shared = y < Height - 1
+                    && tiles[y, x] == Tile.Wall
+                    && tiles[y, x - 1] == Tile.Floor && tiles[y, x + 1] == Tile.Floor
+                    && IsWall(x, y - 1) && IsWall(x, y + 1);
+
+                if (shared) { run.Add((x, y)); continue; }
+                DoorOnRun(run, false, rng);
+            }
+        }
+    }
+
+    // Maybe puts one door on a tile of a stretch of shared wall, then empties the stretch.
+    // Only tiles with open floor all along both sides are allowed (no doors at junctions or corners).
+    void DoorOnRun(List<(int X, int Y)> run, bool horizontal, Random rng)
+    {
+        if (run.Count > 0)
+        {
+            if (rng.NextDouble() < InternalDoorChance)
+            {
+                // Prefer a tile with open floor all along both sides; otherwise any tile of the shared wall
+                var spots = new List<(int X, int Y)>();
+                foreach (var (x, y) in run)
+                    if (IsClearDoorSpot(x, y, horizontal))
+                        spots.Add((x, y));
+                if (spots.Count == 0) spots = run;
+
+                var (dx, dy) = spots[rng.Next(spots.Count)];
+                tiles[dy, dx] = Tile.Door;
+            }
+        }
+        run.Clear();
+    }
+
+    // True if the 3 tiles on each side of the wall tile (diagonals included) are all room floor
+    bool IsClearDoorSpot(int x, int y, bool horizontal)
+    {
+        for (int d = -1; d <= 1; d++)
+        {
+            if (horizontal)
+            {
+                if (tiles[y - 1, x + d] != Tile.Floor || tiles[y + 1, x + d] != Tile.Floor) return false;
+            }
+            else
+            {
+                if (tiles[y + d, x - 1] != Tile.Floor || tiles[y + d, x + 1] != Tile.Floor) return false;
+            }
+        }
+        return true;
     }
 
     // Flood fill from the spawn point: which tiles can the player walk to over open ground?
@@ -629,7 +740,7 @@ class Map
             for (int x = 1; x < Width - 1; x++)
             {
                 if (tiles[y, x] != Tile.Wall) continue;
-                if (!IsFlatWallFacing(x, y, IsOutdoor)) continue;
+                if (!IsFlatWallFacing(x, y, IsHall)) continue;
 
                 double roll = rng.NextDouble();
                 if (roll < NeonChance)
@@ -655,15 +766,8 @@ class Map
     bool IsWall(int x, int y) => TileInfo.BlocksLight(tiles[y, x]);
 
     // Open ground outside the buildings
-    bool IsOutdoor(int x, int y) =>
-        tiles[y, x] is Tile.Sidewalk or Tile.Road or Tile.Grass or Tile.Tree or Tile.Empty;
-
-    void PlantTrees(Rect area, Random rng)
-    {
-        for (int y = area.Y; y < area.Bottom; y++)
-            for (int x = area.X; x < area.Right; x++)
-                if (rng.NextDouble() < 0.12) tiles[y, x] = Tile.Tree;
-    }
+    bool IsHall(int x, int y) =>
+        tiles[y, x] is Tile.HallFloor or Tile.Empty;
 
     // Fills a rectangle with one tile type
     void Fill(Rect area, Tile tile)
@@ -671,70 +775,6 @@ class Map
         for (int y = area.Y; y < area.Bottom; y++)
             for (int x = area.X; x < area.Right; x++)
                 tiles[y, x] = tile;
-    }
-
-    // ───────────────────────── Wilderness generation ─────────────────────────
-    // Not used by the first map (the city). Kept for future outdoor maps:
-    // call GenerateWilderness(new Random()) instead of GenerateCity in the constructor to try it.
-    void GenerateWilderness(Random rng)
-    {
-        // 1) Random noise: each cell is grass or empty ground, with no structure yet
-        for (int y = 0; y < Height; y++)
-            for (int x = 0; x < Width; x++)
-                tiles[y, x] = rng.NextDouble() < GrassChance ? Tile.Grass : Tile.Empty;
-
-        // 2) Smoothing: each pass makes cells look like their neighbors, so noise turns into patches
-        for (int pass = 0; pass < SmoothingPasses; pass++)
-            Smooth();
-
-        // 3) Features placed on top of the terrain
-        for (int y = 0; y < Height; y++)
-            for (int x = 0; x < Width; x++)
-            {
-                bool isBorder = x == 0 || y == 0 || x == Width - 1 || y == Height - 1;
-                bool nearSpawn = x < 4 && y < 4;   // the spawn area stays free of obstacles
-
-                if (isBorder)
-                    tiles[y, x] = Tile.Wall;
-                else if (x >= 10 && x < 20 && y >= 5 && y < 12)   // a 10x7 lake
-                    tiles[y, x] = Tile.Water;
-                else if (!nearSpawn && tiles[y, x] == Tile.Grass && rng.NextDouble() < 0.08)
-                    tiles[y, x] = Tile.Tree;                      // trees only grow on grass
-            }
-
-        SpawnX = 1;
-        SpawnY = 1;
-    }
-
-    // One smoothing pass (cellular automaton)
-    void Smooth()
-    {
-        // We read from the current grid and write into a copy.
-        // If we wrote directly, cells already updated would change the result for the next ones.
-        var next = (Tile[,])tiles.Clone();
-
-        for (int y = 1; y < Height - 1; y++)
-            for (int x = 1; x < Width - 1; x++)
-            {
-                int grass = CountGrassAround(x, y);
-
-                if (grass >= 5) next[y, x] = Tile.Grass;        // surrounded by grass -> grass
-                else if (grass <= 3) next[y, x] = Tile.Empty;   // surrounded by ground -> ground
-                // exactly 4: keep the current tile
-            }
-
-        Array.Copy(next, tiles, next.Length);
-    }
-
-    // Number of grass tiles among the 8 neighbors (x and y are never on the border here)
-    int CountGrassAround(int x, int y)
-    {
-        int count = 0;
-        for (int dy = -1; dy <= 1; dy++)
-            for (int dx = -1; dx <= 1; dx++)
-                if ((dx != 0 || dy != 0) && tiles[y + dy, x + dx] == Tile.Grass)
-                    count++;
-        return count;
     }
 
     // ───────────────────────── Look: shades and glow ─────────────────────────
@@ -796,7 +836,7 @@ class Map
                 queue.Clear();
                 visited.Clear();
 
-                // A sign faces the street: the light starts from its open neighbors,
+                // A sign faces the hall: the light starts from its open neighbors,
                 // never from the inside of the building (Floor) it is mounted on
                 foreach (var (dx, dy) in Directions)
                 {
@@ -831,6 +871,14 @@ class Map
             }
     }
 
+    // Ground that neon signs shine on is lit too
+    void MarkGlowLit()
+    {
+        for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+                if (glow[y, x] != default) lit[y, x] = true;
+    }
+
     // ── Gameplay ──
 
     // Returns true if in bounds and not solid
@@ -857,6 +905,10 @@ class Map
         Rgb fg = style.Fg.Shift(shift);
         Rgb? bg = style.Bg?.Shift(shift);
 
+        // The faded version, for tiles seen before but out of sight now (no neon glow)
+        dimLook[y * Width + x] = new Cell(style.Glyph, fg.Dim(RememberedBrightness).Packed,
+                                          bg is Rgb d ? d.Dim(RememberedBrightness).Packed : -1);
+
         // Add the light cast by neon signs nearby
         Rgb light = glow[y, x];
         if (light != default)
@@ -872,6 +924,12 @@ class Map
     // Forget what is on the screen: the next Draw redraws everything.
     // Call this after anything else has written on the console (a menu, a message...).
     public void Invalidate() => previousValid = false;
+
+    // Recomputes what the player can see from (playerX, playerY)
+    public void UpdateVision(int playerX, int playerY) =>
+    fov.Compute(playerX, playerY, SightRadius,
+                (x, y) => TileInfo.BlocksSight(tiles[y, x]),
+                (x, y) => lit[y, x], DarkSightRadius);
 
     public void Draw(int playerX, int playerY)
     {
@@ -910,15 +968,23 @@ class Map
         int camX = Math.Clamp(playerX - viewW / 2, 0, Width - viewW);
         int camY = Math.Clamp(playerY - viewH / 2, 0, Height - viewH);
 
-        // 1) The cells of this frame: a row-by-row copy from the baked world, then the player on top
+        // 1) The cells of this frame: visible tiles as they are, remembered tiles faded, the rest blank
         for (int y = 0; y < viewH; y++)
-            Array.Copy(look, (camY + y) * Width + camX, current, y * viewW, viewW);
+            for (int x = 0; x < viewW; x++)
+            {
+                int wx = camX + x, wy = camY + y;
+                int index = wy * Width + wx;
+                current[y * viewW + x] = fov.Visible[wy, wx] ? look[index]
+                                       : fov.Seen[wy, wx] ? dimLook[index]
+                                       : Unseen;
+            }
 
+        // The player goes on top, keeping the background of the tile they stand on
         int playerCol = playerX - camX, playerRow = playerY - camY;
         if (playerCol >= 0 && playerCol < viewW && playerRow >= 0 && playerRow < viewH)
         {
             int i = playerRow * viewW + playerCol;
-            current[i] = new Cell('@', Palette.Player.Packed, current[i].Bg);   // keeps the tile's background
+            current[i] = new Cell('@', Palette.Player.Packed, current[i].Bg);
         }
 
         // 2) Write only what changed since the last frame. For each stretch of changed cells the cursor
