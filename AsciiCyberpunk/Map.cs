@@ -17,6 +17,10 @@ class Map
     readonly Fov fov;                    // what the player can see now, and what they have seen before
     readonly bool[,] lit;   // [y, x] true = this tile is lit: it can be seen from far away
     readonly Cell[] dimLook;             // the faded look of every tile, for remembered tiles
+                                         // A hand-made block to stamp onto a generated floor, at (X, Y)
+    public readonly record struct Prefab(string[] Rows, int X, int Y);
+    readonly bool[,] reserved;   // [y, x] true = part of a stamped block: the generation leaves it alone
+    readonly Prefab? prefab;     // the block to stamp (null = none)
     static readonly Cell Unseen = new(' ', 0, -1);
     int lastWindowW, lastWindowH;
 
@@ -42,6 +46,7 @@ class Map
     const double RememberedBrightness = 0.35;    // how bright a remembered tile is drawn (0 = invisible, 1 = normal)
     const double LitRoomChance = 0.5;   // chance that a building is lit (otherwise only adjacent tiles are visible)
     const int DarkSightRadius = 2;      // how far the player sees in the dark, in tiles
+    const bool DebugRevealMap = true;   // DEBUG: true = the whole map is remembered from the start
 
     // ── City tuning: play with these numbers ──
     const double ShareWallChance = 0.5;   // chance, per side, that the next room shares this room's wall (otherwise a 1-tile alley is left)
@@ -96,8 +101,14 @@ class Map
     readonly Stream stdout = Console.OpenStandardOutput();
     byte[] output = new byte[1 << 16];
 
-    public Map(int width, int height)
+    public Map(string[] layout) : this(layout[0].Length, layout.Length, layout) { }
+    public Map(int width, int height, Prefab prefab) : this(width, height, null, prefab) { }
+
+    Map(int width, int height, string[]? layout, Prefab? prefab = null)
     {
+        this.prefab = prefab;
+        reserved = new bool[height, width];
+
         Width = width;
         Height = height;
         tiles = new Tile[height, width];
@@ -105,21 +116,111 @@ class Map
         glow = new Rgb[height, width];
         look = new Cell[width * height];
         dimLook = new Cell[width * height];
-        fov = new Fov(width, height);
         lit = new bool[height, width];
+        fov = new Fov(width, height);
 
+        if (layout == null)
+        {
+            var rng = new Random();
+            GenerateFloor(rng);
+            GenerateShades(rng);
+        }
+        else
+        {
+            LoadLayout(layout);
+            GenerateShades(new Random(1));   // fixed seed: the same brightness stains every run
+        }
 
-        // new Random() = a different map every run; new Random(42) = the same map every run
-        var rng = new Random();
-
-        GenerateFloor(rng);
-        GenerateShades(rng);   // brightness variation (the "stains")
-        GenerateGlow();        // neon light: needs the tiles to exist, so it comes last
+        GenerateGlow();
         MarkGlowLit();
-        BakeLook();            // works out the final look of every tile, once
+        BakeLook();
     }
 
-    // ───────────────────────── City generation ─────────────────────────
+
+    // Builds the world from rows of text (see Lobby.cs for the legend)
+    void LoadLayout(string[] layout)
+    {
+        for (int y = 0; y < Height; y++)
+        {
+            if (layout[y].Length != Width)
+                throw new InvalidOperationException($"Layout row {y} has {layout[y].Length} characters, expected {Width}");
+
+            for (int x = 0; x < Width; x++)
+            {
+                char c = layout[y][x];
+                if (c == '@') { SpawnX = x; SpawnY = y; }
+
+                tiles[y, x] = c switch
+                {
+                    '#' => Tile.Wall,
+                    'C' => Tile.Counter,
+                    'W' => Tile.Window,
+                    'E' => Tile.Elevator,
+                    'V' => Tile.Vent,
+                    '+' => Tile.Door,
+                    'L' => Tile.LockedDoor,
+                    '.' or '@' => Tile.HallFloor,
+                    ',' => Tile.Floor,
+                    'p' => Tile.NeonPink,
+                    'c' => Tile.NeonCyan,
+                    'y' => Tile.NeonYellow,
+                    'v' => Tile.NeonPurple,
+                    _ => throw new InvalidOperationException($"Unknown character '{c}' at ({x}, {y})")
+                };
+
+                lit[y, x] = true;   // the whole lobby is lit for now
+            }
+        }
+    }
+
+    // Draws a hand-made block before the city is generated. Its tiles are reserved: halls,
+    // rooms, doors and decorations leave them alone. It is lit, like the lobby.
+    void StampPrefab(Prefab block)
+    {
+        for (int ry = 0; ry < block.Rows.Length; ry++)
+            for (int rx = 0; rx < block.Rows[ry].Length; rx++)
+            {
+                int x = block.X + rx, y = block.Y + ry;
+                tiles[y, x] = TileFromChar(block.Rows[ry][rx]);
+                reserved[y, x] = true;
+                lit[y, x] = true;
+            }
+    }
+    static Tile TileFromChar(char c) => c switch
+    {
+        '#' => Tile.Wall,
+        'C' => Tile.Counter,
+        'W' => Tile.Window,
+        'E' => Tile.Elevator,
+        'V' => Tile.Vent,
+        '+' => Tile.Door,
+        'L' => Tile.LockedDoor,
+        '.' or '@' => Tile.HallFloor,
+        ',' => Tile.Floor,
+        'p' => Tile.NeonPink,
+        'c' => Tile.NeonCyan,
+        'y' => Tile.NeonYellow,
+        'v' => Tile.NeonPurple,
+        _ => throw new InvalidOperationException($"Unknown layout character '{c}'")
+    };
+
+    // Digs a hall, 3 tiles wide, straight down from (centerX, startY) until it meets a hall of the city
+    void ConnectPrefab(int centerX, int startY)
+    {
+        for (int y = startY; y < Height - EdgeWidth; y++)
+        {
+            bool met = false;
+            for (int x = centerX - 1; x <= centerX + 1; x++)
+            {
+                if (reserved[y, x]) continue;
+                if (tiles[y, x] == Tile.HallFloor) met = true;
+                tiles[y, x] = Tile.HallFloor;
+            }
+            if (met) return;
+        }
+    }
+
+    // ───────────────────────── Floor generation ─────────────────────────
     //
     //  1. Halls come first: A few long halls that bend, then extra halls in between
     //     wherever a big stretch of land is still far from any hall. Some of those cross all the way
@@ -143,7 +244,13 @@ class Map
         SpawnX = edgeWidth + HallWidth / 2;
         SpawnY = Height / 2;
 
+        if (prefab != null) StampPrefab(prefab.Value);   // before the halls: they go around it
+
         BuildFloor(edgeWidth, rng);
+
+        if (prefab != null)   // the hall in front of the block must lead to the rest of the city
+            ConnectPrefab(prefab.Value.X + prefab.Value.Rows[0].Length / 2,
+                          prefab.Value.Y + prefab.Value.Rows.Length);
 
         buildings.Clear();
         PackRooms(rng, MinLot, false);     // main pass: normal rooms, some separated by alleys
@@ -221,7 +328,7 @@ class Map
     {
         for (int y = Math.Max(EdgeWidth, area.Y); y < Math.Min(Height - EdgeWidth, area.Bottom); y++)
             for (int x = Math.Max(EdgeWidth, area.X); x < Math.Min(Width - EdgeWidth, area.Right); x++)
-                tiles[y, x] = Tile.HallFloor;
+                if (!reserved[y, x]) tiles[y, x] = Tile.HallFloor;
     }
 
     // While some land is more than MaxBlockDepth tiles away from every hall, add a hall into it.
@@ -317,6 +424,7 @@ class Map
         int steps = 0;
         while (InBounds(x, y) && tiles[y, x] != Tile.HallFloor)
         {
+            if (reserved[y, x]) return -1;   // a wall of a stamped block: not a way through
             x += dx;
             y += dy;
             steps++;
@@ -597,9 +705,12 @@ class Map
         {
             var candidates = new List<(int X, int Y)>();
             foreach (var (x, y) in walls)
+            {
+                if (reserved[y, x]) continue;
+
                 if (IsFlatWallFacing(x, y, IsReachableHall) && HasFloorBehind(x, y, IsReachableHall))
                     candidates.Add((x, y));
-
+            }
             if (candidates.Count == 0) continue;
 
             var (doorX, doorY) = candidates[rng.Next(candidates.Count)];
@@ -739,6 +850,7 @@ class Map
         for (int y = 1; y < Height - 1; y++)
             for (int x = 1; x < Width - 1; x++)
             {
+                if (reserved[y, x]) continue;
                 if (tiles[y, x] != Tile.Wall) continue;
                 if (!IsFlatWallFacing(x, y, IsHall)) continue;
 
@@ -930,11 +1042,17 @@ class Map
     public void Invalidate() => previousValid = false;
 
     // Recomputes what the player can see from (playerX, playerY)
-    public void UpdateVision(int playerX, int playerY) =>
-    fov.Compute(playerX, playerY, SightRadius,
-                (x, y) => TileInfo.BlocksSight(tiles[y, x]),
-                (x, y) => lit[y, x], DarkSightRadius);
+    public void UpdateVision(int playerX, int playerY)
+    {
+        fov.Compute(playerX, playerY, SightRadius,
+                    (x, y) => TileInfo.BlocksSight(tiles[y, x]),
+                    (x, y) => lit[y, x], DarkSightRadius);
 
+        if (DebugRevealMap)
+            for (int y = 0; y < Height; y++)
+                for (int x = 0; x < Width; x++)
+                    fov.Seen[y, x] = true;
+    }
     public void Draw(int playerX, int playerY)
     {
         long startTicks = Stopwatch.GetTimestamp();
@@ -1108,5 +1226,29 @@ class Map
 
         bytesThisFrame += length;
         frame.Clear();
+    }
+
+    public Tile TileAt(int x, int y) => tiles[y, x];
+
+    // The tile of this kind nearest to (nearX, nearY), or null if the floor has none
+    public (int X, int Y)? FindTile(Tile kind, int nearX, int nearY)
+    {
+        (int X, int Y)? best = null;
+        int bestDistance = int.MaxValue;
+
+        for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+            {
+                if (tiles[y, x] != kind) continue;
+
+                int distance = Math.Abs(x - nearX) + Math.Abs(y - nearY);
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    best = (x, y);
+                }
+            }
+
+        return best;
     }
 }

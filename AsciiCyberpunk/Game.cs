@@ -5,15 +5,26 @@ namespace AsciiCyberpunk;
 // ───────────────────────── Game ─────────────────────────
 class Game
 {
-    int playerX ;
-    int playerY ;
-    readonly Map map = new(140, 70);  
+    int playerX;
+    int playerY;
+    const int FloorCount = 3;
+    readonly Map?[] floors = new Map?[FloorCount];   // created the first time each floor is visited
+    int floor = 0;                                   // 0 = lobby
+
+    // The floor the player is on
+    Map map => floors[floor] ??= BuildFloor(floor);
+
+    static Map BuildFloor(int index) => index switch
+    {
+        0 => new Map(Lobby.Layout),
+        _ => new Map(80, 40, ElevatorHall.Block),
+    };
 
     public void Run()
     {
         playerX = map.SpawnX;
         playerY = map.SpawnY;
-        
+
         Console.CursorVisible = false;
         Console.Clear();
 
@@ -32,8 +43,16 @@ class Game
                 needsRedraw = false;
             }
 
-            ConsoleKey key = Console.ReadKey(true).Key;
+            ConsoleKeyInfo info = Console.ReadKey(true);
+            ConsoleKey key = info.Key;
             if (key == ConsoleKey.Q) break;
+
+            // < goes up, > goes down (when standing on an elevator or a vent)
+            if (info.KeyChar == '<' || info.KeyChar == '>')
+            {
+                needsRedraw = TryChangeFloor(info.KeyChar == '<' ? 1 : -1) || map.WindowResized;
+                continue;
+            }
 
             // Chaque touche donne un déplacement (dx, dy)
             var (dx, dy) = key switch
@@ -48,8 +67,8 @@ class Game
                 ConsoleKey.NumPad1 => (-1, 1),
                 ConsoleKey.NumPad2 => (0, 1),
                 ConsoleKey.NumPad3 => (1, 1),
-                
-                
+
+
                 _ => (0, 0)
             };
 
@@ -72,6 +91,30 @@ class Game
 
         playerX = nx;
         playerY = ny;
+        return true;
+    }
+
+    // Elevators and vents lead to the next floor. direction: +1 = up, -1 = down.
+    // Returns true if the player changed floor.
+    bool TryChangeFloor(int direction)
+    {
+        Tile here = map.TileAt(playerX, playerY);
+        if (here != Tile.Elevator && here != Tile.Vent) return false;
+
+        int target = floor + direction;
+        if (target < 0 || target >= FloorCount) return false;
+
+        // Later, conditions can go here: a keycard for elevators, a tool for vents...
+
+        floor = target;   // "map" now means the new floor
+
+        // Arrive on the same kind of tile as the one we took, or at the floor's start if it has none
+        var arrival = map.FindTile(here, playerX, playerY) ?? (map.SpawnX, map.SpawnY);
+        playerX = arrival.X;
+        playerY = arrival.Y;
+
+        Console.Clear();
+        map.Invalidate();   // this map may remember an older screen: redraw everything
         return true;
     }
 }

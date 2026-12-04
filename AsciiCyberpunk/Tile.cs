@@ -42,12 +42,14 @@ static class Palette
     public static readonly Rgb Wall = new(120, 115, 100);
     public static readonly Rgb Floor = new(165, 125, 105);
     public static readonly Rgb Door = new(185, 185, 185);
-    public static readonly Rgb Roadblock = new(231, 72, 86);
+    public static readonly Rgb LockedDoor = new(230, 75, 85);
     public static readonly Rgb NeonPink = new(180, 0, 158);
     public static readonly Rgb NeonYellow = new(249, 241, 165);
     public static readonly Rgb NeonCyan = new(28, 186, 255);
     public static readonly Rgb NeonPurple = new(157, 0, 189);
     public static readonly Rgb Window = new(255, 190, 70);      // lit window
+    public static readonly Rgb Vent = new(75, 70, 65);
+    public static readonly Rgb Elevator = new(35, 20, 120);
 
     // Other
     public static readonly Rgb Player = new(242, 242, 242);
@@ -64,13 +66,17 @@ enum Tile : byte
     // City
     HallFloor,
     Wall,
+    Counter,
     Floor,      // inside a room
     Door,
+    LockedDoor,
     NeonPink,   // glowing signs on building walls (they also light up the ground around them)
     NeonYellow,
     NeonCyan,
     NeonPurple,
-    Window      // lit window on a building wall
+    Window,      // lit window on a building wall
+    Vent,
+    Elevator,
 }
 
 // How a tile is drawn:
@@ -92,11 +98,16 @@ static class TileInfo
 
         Tile.HallFloor => new TileStyle('.', Palette.Road, Variation: 3),
         Tile.Wall => new TileStyle('#', Palette.Wall, Variation: 5),
+        Tile.Counter => new TileStyle('#', Palette.Wall),
         Tile.Floor => new TileStyle('.', Palette.Floor, Variation: 3),
         Tile.Door => new TileStyle('+', Palette.Door),
+        Tile.LockedDoor => new TileStyle('+', Palette.LockedDoor),
 
         // Same character as a wall, so buildings keep their shape, but bright and glowing
         Tile.Window => new TileStyle('#', Palette.Window, Palette.Window.Dim(LitBackground)),
+        Tile.Vent => new TileStyle('#', Palette.Vent),
+        Tile.Elevator => new TileStyle('E', Palette.Elevator, Palette.Elevator.Dim(LitBackground)),
+
         Tile.NeonPink => new TileStyle('=', Palette.NeonPink, Palette.NeonPink.Dim(LitBackground)),
         Tile.NeonYellow => new TileStyle('=', Palette.NeonYellow, Palette.NeonYellow.Dim(LitBackground)),
         Tile.NeonCyan => new TileStyle('=', Palette.NeonCyan, Palette.NeonCyan.Dim(LitBackground)),
@@ -107,7 +118,8 @@ static class TileInfo
 
     // Solid tiles block the player
     public static bool IsSolid(Tile tile) =>
-        tile is Tile.Wall or Tile.Window || IsLightSource(tile);
+        tile is Tile.Wall or Tile.Window /*or Tile.LockedDoor*/ or Tile.Counter || IsLightSource(tile);
+
 
     // Tiles that cast colored light on the ground around them (the four neon colors)
     public static bool IsLightSource(Tile tile) =>
@@ -117,9 +129,9 @@ static class TileInfo
     // Everything else lets light through: streets, doors, water, trees, roadblocks...
     // (so light can enter a building through its door, but never through its walls)
     public static bool BlocksLight(Tile tile) =>
-        tile is Tile.Wall or Tile.Window || IsLightSource(tile);
+        tile is Tile.Wall or Tile.Window or Tile.LockedDoor || IsLightSource(tile);
 
     // Walls, neon signs and closed doors block sight. Windows do not.
     public static bool BlocksSight(Tile tile) =>
-        (BlocksLight(tile) && tile != Tile.Window) || tile == Tile.Door;
+        (BlocksLight(tile) && tile != Tile.Window) || tile == Tile.Door || tile == Tile.LockedDoor;
 }
