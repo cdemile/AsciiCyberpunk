@@ -73,7 +73,10 @@ class Map
     // Viewport layout: size relative to the window, and space around it
     const double ViewWidthPercent = 0.60;    // viewport width  = 60% of the window width
     const double ViewHeightPercent = 0.80;   // viewport height = 80% of the window height
-    const int MarginLeft = 4;                // empty columns between the window edge and the viewport
+    int PanelStart;                       // column where the left panel starts
+    const int PanelPadding = 4;
+    const int PanelWidth = 22;                        // width of the left panel, in columns
+    const int MarginLeft = 4;                    // the viewport starts on the left
     const int MarginTop = 2;                 // empty rows between the window top and the viewport
     const int HudLines = 2;                  // lines of text shown under the viewport
 
@@ -1076,6 +1079,8 @@ class Map
         int viewW = Math.Min(Math.Min(Width, maxViewW), (int)(Console.WindowWidth * ViewWidthPercent));
         int viewH = Math.Min(Math.Min(Height, maxViewH), (int)(Console.WindowHeight * ViewHeightPercent));
 
+        PanelStart = MarginLeft + viewW + PanelPadding;
+
         // The cell buffers follow the size of the viewport
         if (viewW != viewWidthNow || viewH != viewHeightNow)
         {
@@ -1157,6 +1162,8 @@ class Map
 
         // 3) HUD, right under the viewport. "ESC[0m" resets the colors, "ESC[K" erases the rest of the line
         frame.Append(Esc).Append("0m");
+
+        DrawPanel(playerX, playerY);
 
         AppendMove(MarginLeft, MarginTop + viewH);
         frame.Append($"Position: ({playerX}, {playerY})").Append(Esc).Append('K');
@@ -1250,5 +1257,57 @@ class Map
             }
 
         return best;
+    }
+
+    // How each tile type is written in the HUD
+    static readonly Dictionary<Tile, string> TileNames = BuildTileNames();
+
+    static Dictionary<Tile, string> BuildTileNames()
+    {
+        var names = new Dictionary<Tile, string>();
+        foreach (Tile tile in Enum.GetValues<Tile>())
+            names[tile] = Humanize(tile.ToString());
+
+        names[Tile.Empty] = "Bare ground";   // rename any tile here
+        return names;
+    }
+
+    // "HallFloor" -> "Hall floor"
+    static string Humanize(string name)
+    {
+        var text = new StringBuilder();
+        for (int i = 0; i < name.Length; i++)
+        {
+            if (i > 0 && char.IsUpper(name[i])) text.Append(' ').Append(char.ToLower(name[i]));
+            else text.Append(name[i]);
+        }
+        return text.ToString();
+    }
+
+    // The left panel: what the player is standing on
+    void DrawPanel(int playerX, int playerY)
+    {
+        Tile here = tiles[playerY, playerX];
+
+        frame.Append(Esc).Append("0m");
+        AppendColor(38, 0x808080);                     // grey label
+        WritePanelLine(0, "STANDING ON");
+
+        frame.Append(Esc).Append("0m");                // default colors for the value
+        WritePanelLine(1, TileNames[here]);
+
+        // A hint when the tile can be used (the keys from TryChangeFloor)
+        WritePanelLine(2, here is Tile.Elevator or Tile.Vent ? "W : up    s : down" : "");
+
+        frame.Append(Esc).Append("0m");
+    }
+
+    // One line of the panel, padded to the panel width so it fully overwrites the previous text.
+    // (Plain ASCII only: the frame is sent as ASCII.)
+    void WritePanelLine(int line, string text)
+    {
+        AppendMove(PanelStart, MarginTop + line);
+        if (text.Length > PanelWidth) text = text[..PanelWidth];
+        frame.Append(text.PadRight(PanelWidth));
     }
 }

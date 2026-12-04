@@ -48,9 +48,9 @@ class Game
             if (key == ConsoleKey.Q) break;
 
             // < goes up, > goes down (when standing on an elevator or a vent)
-            if (info.KeyChar == '<' || info.KeyChar == '>')
+            if (info.KeyChar == 'w' || info.KeyChar == 's')
             {
-                needsRedraw = TryChangeFloor(info.KeyChar == '<' ? 1 : -1) || map.WindowResized;
+                needsRedraw = TryChangeFloor(info.KeyChar == 'w' ? 1 : -1) || map.WindowResized;
                 continue;
             }
 
