@@ -5,6 +5,7 @@ namespace AsciiCyberpunk;
 // ───────────────────────── Game ─────────────────────────
 class Game
 {
+    Player player = new Player();
     int playerX;
     int playerY;
     const int FloorCount = 3;
@@ -98,8 +99,8 @@ class Game
     // Returns true if the player changed floor.
     bool TryChangeFloor(int direction)
     {
-        Tile here = map.TileAt(playerX, playerY);
-        if (here != Tile.Elevator && here != Tile.Vent) return false;
+        TileType here = map.TileAt(playerX, playerY);
+        if (here != TileType.Elevator && here != TileType.Vent) return false;
 
         int target = floor + direction;
         if (target < 0 || target >= FloorCount) return false;

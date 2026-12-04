@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace AsciiCyberpunk;
 
@@ -58,8 +60,36 @@ static class Palette
 
 // ───────────────────────── Tile ─────────────────────────
 // Every cell of the world is a Tile instead of a raw char.
+class Tile
+{
+    public TileType Type { get; set; }
+
+    public List<GameObject> Objects { get; } = new();
+
+    public Tile(TileType type)
+    {
+        Type = type;
+    }
+
+    public GameObject? MostImportantObject
+    {
+        get
+        {
+            GameObject? result = null;
+            foreach (GameObject obj in Objects)
+            {
+                if (result == null || obj.Category > result.Category)
+                {
+                    result = obj;
+                }
+            }
+            return result;
+        }
+    }
+}
+
 // To add a new kind of tile: add a name here, a color in Palette, then one line in Look() and (if it blocks) in IsSolid().
-enum Tile : byte
+enum TileType : byte
 {
     Empty,      // bare ground
 
@@ -92,46 +122,62 @@ static class TileInfo
     // Lit things (neon, windows) have a dim version of their own color behind them, so they look like they glow
     const double LitBackground = 0.35;
 
-    public static TileStyle Look(Tile tile) => tile switch
+    public static TileStyle Look(Tile tile)
     {
-        Tile.Empty => new TileStyle(' ', Palette.Ground, Variation: 5),
+        // Check whether the tile contains objects
+        if (tile.MostImportantObject is GameObject obj)
+        {
+            return new TileStyle(
+                obj.Glyph,
+                obj.Color
+            );
+        }
 
-        Tile.HallFloor => new TileStyle('.', Palette.Road, Variation: 3),
-        Tile.Wall => new TileStyle('#', Palette.Wall, Variation: 5),
-        Tile.Counter => new TileStyle('#', Palette.Wall),
-        Tile.Floor => new TileStyle('.', Palette.Floor, Variation: 3),
-        Tile.Door => new TileStyle('+', Palette.Door),
-        Tile.LockedDoor => new TileStyle('+', Palette.LockedDoor),
+        // Otherwise, display the terrain
+        return Look(tile.Type);
+    }
+
+    public static TileStyle Look(TileType tile) => tile switch
+    {
+        TileType.Empty => new TileStyle(' ', Palette.Ground, Variation: 5),
+
+        TileType.HallFloor => new TileStyle('.', Palette.Road, Variation: 3),
+        TileType.Wall => new TileStyle('#', Palette.Wall, Variation: 5),
+        TileType.Counter => new TileStyle('#', Palette.Wall),
+        TileType.Floor => new TileStyle('.', Palette.Floor, Variation: 3),
+        TileType.Door => new TileStyle('+', Palette.Door),
+        TileType.LockedDoor => new TileStyle('+', Palette.LockedDoor),
 
         // Same character as a wall, so buildings keep their shape, but bright and glowing
-        Tile.Window => new TileStyle('#', Palette.Window, Palette.Window.Dim(LitBackground)),
-        Tile.Vent => new TileStyle('#', Palette.Vent),
-        Tile.Elevator => new TileStyle('E', Palette.Elevator, Palette.Elevator.Dim(LitBackground)),
+        TileType.Window => new TileStyle('#', Palette.Window, Palette.Window.Dim(LitBackground)),
+        TileType.Vent => new TileStyle('#', Palette.Vent),
+        TileType.Elevator => new TileStyle('E', Palette.Elevator, Palette.Elevator.Dim(LitBackground)),
 
-        Tile.NeonPink => new TileStyle('=', Palette.NeonPink, Palette.NeonPink.Dim(LitBackground)),
-        Tile.NeonYellow => new TileStyle('=', Palette.NeonYellow, Palette.NeonYellow.Dim(LitBackground)),
-        Tile.NeonCyan => new TileStyle('=', Palette.NeonCyan, Palette.NeonCyan.Dim(LitBackground)),
-        Tile.NeonPurple => new TileStyle('=', Palette.NeonPurple, Palette.NeonPurple.Dim(LitBackground)),
+        TileType.NeonPink => new TileStyle('=', Palette.NeonPink, Palette.NeonPink.Dim(LitBackground)),
+        TileType.NeonYellow => new TileStyle('=', Palette.NeonYellow, Palette.NeonYellow.Dim(LitBackground)),
+        TileType.NeonCyan => new TileStyle('=', Palette.NeonCyan, Palette.NeonCyan.Dim(LitBackground)),
+        TileType.NeonPurple => new TileStyle('=', Palette.NeonPurple, Palette.NeonPurple.Dim(LitBackground)),
 
         _ => new TileStyle('?', Palette.Unknown)
     };
 
     // Solid tiles block the player
-    public static bool IsSolid(Tile tile) =>
-        tile is Tile.Wall or Tile.Window /*or Tile.LockedDoor*/ or Tile.Counter || IsLightSource(tile);
+    public static bool IsSolid(TileType tile) =>
+        tile is TileType.Wall or TileType.Window /*or (Tile.LockedDoor && Player.hasKey == true)*/ or TileType.Counter || IsLightSource(tile);
 
+    public static bool IsSolid(Tile tile) =>
+    IsSolid(tile.Type) || tile.Objects.Any(obj => obj.IsSolid);
 
     // Tiles that cast colored light on the ground around them (the four neon colors)
-    public static bool IsLightSource(Tile tile) =>
-        tile is Tile.NeonPink or Tile.NeonYellow or Tile.NeonCyan or Tile.NeonPurple;
+    public static bool IsLightSource(TileType tile) =>
+        tile is TileType.NeonPink or TileType.NeonYellow or TileType.NeonCyan or TileType.NeonPurple;
 
     // Tiles that stop light: building walls, windows and signs.
-    // Everything else lets light through: streets, doors, water, trees, roadblocks...
     // (so light can enter a building through its door, but never through its walls)
-    public static bool BlocksLight(Tile tile) =>
-        tile is Tile.Wall or Tile.Window or Tile.LockedDoor || IsLightSource(tile);
+    public static bool BlocksLight(TileType tile) =>
+        tile is TileType.Wall or TileType.Window or TileType.LockedDoor || IsLightSource(tile);
 
     // Walls, neon signs and closed doors block sight. Windows do not.
-    public static bool BlocksSight(Tile tile) =>
-        (BlocksLight(tile) && tile != Tile.Window) || tile == Tile.Door || tile == Tile.LockedDoor;
+    public static bool BlocksSight(TileType tile) =>
+        (BlocksLight(tile) && tile != TileType.Window) || tile == TileType.Door || tile == TileType.LockedDoor;
 }

@@ -75,7 +75,7 @@ class Map
     const double ViewHeightPercent = 0.80;   // viewport height = 80% of the window height
     int PanelStart;                       // column where the left panel starts
     const int PanelPadding = 4;
-    const int PanelWidth = 22;                        // width of the left panel, in columns
+    const int PanelWidth = 50;                        // width of the left panel, in columns
     const int MarginLeft = 4;                    // the viewport starts on the left
     const int MarginTop = 2;                 // empty rows between the window top and the viewport
     const int HudLines = 2;                  // lines of text shown under the viewport
@@ -115,6 +115,15 @@ class Map
         Width = width;
         Height = height;
         tiles = new Tile[height, width];
+
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                tiles[y, x] = new Tile(TileType.Empty);
+            }
+        }
+
         shade = new sbyte[height, width];
         glow = new Rgb[height, width];
         look = new Cell[width * height];
@@ -137,6 +146,20 @@ class Map
         GenerateGlow();
         MarkGlowLit();
         BakeLook();
+
+        // ─────────────── TEST OBJECTS ───────────────
+
+        tiles[16, 25].Objects.Add(new Scrap());
+
+        tiles[18, 25].Objects.Add(new Scrap());
+        tiles[18, 25].Objects.Add(new Flashlight());
+
+        tiles[18, 27].Objects.Add(new Key());
+
+        // Refresh affected cells
+        BakeCell(25, 16);
+        BakeCell(25, 18);
+        BakeCell(27, 18);
     }
 
 
@@ -155,19 +178,19 @@ class Map
 
                 tiles[y, x] = c switch
                 {
-                    '#' => Tile.Wall,
-                    'C' => Tile.Counter,
-                    'W' => Tile.Window,
-                    'E' => Tile.Elevator,
-                    'V' => Tile.Vent,
-                    '+' => Tile.Door,
-                    'L' => Tile.LockedDoor,
-                    '.' or '@' => Tile.HallFloor,
-                    ',' => Tile.Floor,
-                    'p' => Tile.NeonPink,
-                    'c' => Tile.NeonCyan,
-                    'y' => Tile.NeonYellow,
-                    'v' => Tile.NeonPurple,
+                    '#' => new Tile(TileType.Wall),
+                    'C' => new Tile(TileType.Counter),
+                    'W' => new Tile(TileType.Window),
+                    'E' => new Tile(TileType.Elevator),
+                    'V' => new Tile(TileType.Vent),
+                    '+' => new Tile(TileType.Door),
+                    'L' => new Tile(TileType.LockedDoor),
+                    '.' or '@' => new Tile(TileType.HallFloor),
+                    ',' => new Tile(TileType.Floor),
+                    'p' => new Tile(TileType.NeonPink),
+                    'c' => new Tile(TileType.NeonCyan),
+                    'y' => new Tile(TileType.NeonYellow),
+                    'v' => new Tile(TileType.NeonPurple),
                     _ => throw new InvalidOperationException($"Unknown character '{c}' at ({x}, {y})")
                 };
 
@@ -191,19 +214,19 @@ class Map
     }
     static Tile TileFromChar(char c) => c switch
     {
-        '#' => Tile.Wall,
-        'C' => Tile.Counter,
-        'W' => Tile.Window,
-        'E' => Tile.Elevator,
-        'V' => Tile.Vent,
-        '+' => Tile.Door,
-        'L' => Tile.LockedDoor,
-        '.' or '@' => Tile.HallFloor,
-        ',' => Tile.Floor,
-        'p' => Tile.NeonPink,
-        'c' => Tile.NeonCyan,
-        'y' => Tile.NeonYellow,
-        'v' => Tile.NeonPurple,
+        '#' => new Tile(TileType.Wall),
+        'C' => new Tile(TileType.Counter),
+        'W' => new Tile(TileType.Window),
+        'E' => new Tile(TileType.Elevator),
+        'V' => new Tile(TileType.Vent),
+        '+' => new Tile(TileType.Door),
+        'L' => new Tile(TileType.LockedDoor),
+        '.' or '@' => new Tile(TileType.HallFloor),
+        ',' => new Tile(TileType.Floor),
+        'p' => new Tile(TileType.NeonPink),
+        'c' => new Tile(TileType.NeonCyan),
+        'y' => new Tile(TileType.NeonYellow),
+        'v' => new Tile(TileType.NeonPurple),
         _ => throw new InvalidOperationException($"Unknown layout character '{c}'")
     };
 
@@ -216,8 +239,8 @@ class Map
             for (int x = centerX - 1; x <= centerX + 1; x++)
             {
                 if (reserved[y, x]) continue;
-                if (tiles[y, x] == Tile.HallFloor) met = true;
-                tiles[y, x] = Tile.HallFloor;
+                if (tiles[y, x].Type == TileType.HallFloor) met = true;
+                tiles[y, x].Type = TileType.HallFloor;
             }
             if (met) return;
         }
@@ -236,11 +259,11 @@ class Map
         int edgeWidth = Math.Min(EdgeWidth, Width / 4);
 
         // All the land starts as bare ground (Empty); the wall is stamped on all sides
-        Fill(new Rect(0, 0, Width, Height), Tile.Empty);
-        Fill(new Rect(0, 0, edgeWidth, Height), Tile.Wall);                      // west
-        Fill(new Rect(Width - edgeWidth, 0, edgeWidth, Height), Tile.Wall);      // east
-        Fill(new Rect(0, 0, Width, edgeWidth), Tile.Wall);                       // north
-        Fill(new Rect(0, Height - edgeWidth, Width, edgeWidth), Tile.Wall);      // south
+        Fill(new Rect(0, 0, Width, Height), TileType.Empty);
+        Fill(new Rect(0, 0, edgeWidth, Height), TileType.Wall);                      // west
+        Fill(new Rect(Width - edgeWidth, 0, edgeWidth, Height), TileType.Wall);      // east
+        Fill(new Rect(0, 0, Width, edgeWidth), TileType.Wall);                       // north
+        Fill(new Rect(0, Height - edgeWidth, Width, edgeWidth), TileType.Wall);      // south
 
 
         // The player starts on the left side hall, halfway down the map
@@ -331,7 +354,7 @@ class Map
     {
         for (int y = Math.Max(EdgeWidth, area.Y); y < Math.Min(Height - EdgeWidth, area.Bottom); y++)
             for (int x = Math.Max(EdgeWidth, area.X); x < Math.Min(Width - EdgeWidth, area.Right); x++)
-                if (!reserved[y, x]) tiles[y, x] = Tile.HallFloor;
+                if (!reserved[y, x]) tiles[y, x].Type = TileType.HallFloor;
     }
 
     // While some land is more than MaxBlockDepth tiles away from every hall, add a hall into it.
@@ -350,7 +373,7 @@ class Map
             int best = 0, deepX = -1, deepY = -1;
             for (int y = 0; y < Height; y++)
                 for (int x = 0; x < Width; x++)
-                    if (!ignored[y, x] && tiles[y, x] != Tile.Wall
+                    if (!ignored[y, x] && tiles[y, x].Type != TileType.Wall
                         && distance[y, x] != int.MaxValue && distance[y, x] > best)
                     {
                         best = distance[y, x];
@@ -392,7 +415,7 @@ class Map
                 // Through hall: carry on past the far point, until another hall or the map edge
                 int x = deepX, y = deepY;
                 while (InBounds(x - dirX, y - dirY)
-                       && tiles[y - dirY, x - dirX] != Tile.HallFloor)
+                       && tiles[y - dirY, x - dirX].Type != TileType.HallFloor)
                 {
                     x -= dirX;
                     y -= dirY;
@@ -425,14 +448,14 @@ class Map
     int StepsToHall(int x, int y, int dx, int dy)
     {
         int steps = 0;
-        while (InBounds(x, y) && tiles[y, x] != Tile.HallFloor)
+        while (InBounds(x, y) && tiles[y, x].Type != TileType.HallFloor)
         {
             if (reserved[y, x]) return -1;   // a wall of a stamped block: not a way through
             x += dx;
             y += dy;
             steps++;
         }
-        return InBounds(x, y) && tiles[y, x] == Tile.HallFloor ? steps : -1;
+        return InBounds(x, y) && tiles[y, x].Type == TileType.HallFloor ? steps : -1;
     }
 
     // For every land tile: how many steps to the nearest hall (int.MaxValue for the edge of the map)
@@ -444,7 +467,7 @@ class Map
         for (int y = 0; y < Height; y++)
             for (int x = 0; x < Width; x++)
             {
-                if (tiles[y, x] == Tile.HallFloor)
+                if (tiles[y, x].Type == TileType.HallFloor)
                 {
                     distance[y, x] = 0;
                     queue.Enqueue((x, y));
@@ -487,8 +510,8 @@ class Map
         var free = new bool[Height, Width];
         for (int y = 0; y < Height; y++)
             for (int x = 0; x < Width; x++)
-                free[y, x] = tiles[y, x] == Tile.Empty || IsBorderWall(x, y)
-                             || (fillGaps && tiles[y, x] == Tile.Wall);   // gap pass: may share any existing wall
+                free[y, x] = tiles[y, x].Type == TileType.Empty || IsBorderWall(x, y)
+                             || (fillGaps && tiles[y, x].Type == TileType.Wall);   // gap pass: may share any existing wall
 
         for (int y = 0; y < Height; y++)
             for (int x = 0; x < Width; x++)
@@ -522,7 +545,7 @@ class Map
                 if (fillGaps || rng.NextDouble() < ShareWallChance)
                 {
                     for (int j = y; j < y + h; j++)
-                        if (tiles[j, x + w - 1] == Tile.Wall) free[j, x + w - 1] = true;
+                        if (tiles[j, x + w - 1].Type == TileType.Wall) free[j, x + w - 1] = true;
                 }
                 else
                 {
@@ -534,7 +557,7 @@ class Map
                 if (fillGaps || rng.NextDouble() < ShareWallChance)
                 {
                     for (int i = x; i < x + w; i++)
-                        if (tiles[y + h - 1, i] == Tile.Wall) free[y + h - 1, i] = true;
+                        if (tiles[y + h - 1, i].Type == TileType.Wall) free[y + h - 1, i] = true;
                 }
                 else
                 {
@@ -546,7 +569,7 @@ class Map
 
     // The innermost layer of the surrounding wall. Buildings may use it as their own outer wall.
     bool IsBorderWall(int x, int y) =>
-        tiles[y, x] == Tile.Wall
+        tiles[y, x].Type == TileType.Wall
         && x >= EdgeWidth - 1 && x <= Width - EdgeWidth
         && y >= EdgeWidth - 1 && y <= Height - EdgeWidth;
 
@@ -606,8 +629,8 @@ class Map
                 if (!footprint[ly, lx])
                 {
                     // Keep a wall shared with a neighbouring building; otherwise it's a small plaza
-                    if (tiles[worldY, worldX] != Tile.Wall)
-                        tiles[worldY, worldX] = Tile.HallFloor;
+                    if (tiles[worldY, worldX].Type != TileType.Wall)
+                        tiles[worldY, worldX].Type = TileType.HallFloor;
                     continue;
                 }
 
@@ -622,7 +645,7 @@ class Map
                             isWall = true;
                     }
 
-                tiles[worldY, worldX] = isWall ? Tile.Wall : Tile.Floor;
+                tiles[worldY, worldX].Type = isWall ? TileType.Wall : TileType.Floor;
                 if (isLit) lit[worldY, worldX] = true;   // never reset: a wall shared with a lit room stays lit
                 if (isWall) walls.Add((worldX, worldY));
             }
@@ -693,7 +716,7 @@ class Map
     // ── Doors and decoration (after all the buildings are built) ──
 
     // The four neon sign colors; each one is equally likely
-    static readonly Tile[] NeonTiles = { Tile.NeonPink, Tile.NeonYellow, Tile.NeonCyan, Tile.NeonPurple };
+    static readonly TileType[] NeonTiles = { TileType.NeonPink, TileType.NeonYellow, TileType.NeonCyan, TileType.NeonPurple };
 
     // Gives every building a door on a wall that faces ground the player can walk to.
     // A building with no such wall (for example one surrounded by other buildings) stays sealed.
@@ -717,7 +740,7 @@ class Map
             if (candidates.Count == 0) continue;
 
             var (doorX, doorY) = candidates[rng.Next(candidates.Count)];
-            tiles[doorY, doorX] = Tile.Door;
+            tiles[doorY, doorX].Type = TileType.Door;
         }
     }
 
@@ -735,7 +758,7 @@ class Map
             for (int d = 0; d <= 0; d++)   // was -1 to 1: only the tile right behind the door
             {
                 int ix = x - dx + px * d, iy = y - dy + py * d;
-                if (!InBounds(ix, iy) || tiles[iy, ix] != Tile.Floor) allFloor = false;
+                if (!InBounds(ix, iy) || tiles[iy, ix].Type != TileType.Floor) allFloor = false;
             }
             if (allFloor) return true;
         }
@@ -754,8 +777,8 @@ class Map
             for (int x = 1; x <= Width - 1; x++)
             {
                 bool shared = x < Width - 1
-                    && tiles[y, x] == Tile.Wall
-                    && tiles[y - 1, x] == Tile.Floor && tiles[y + 1, x] == Tile.Floor
+                    && tiles[y, x].Type == TileType.Wall
+                    && tiles[y - 1, x].Type == TileType.Floor && tiles[y + 1, x].Type == TileType.Floor
                     && IsWall(x - 1, y) && IsWall(x + 1, y);
 
                 if (shared) { run.Add((x, y)); continue; }
@@ -770,8 +793,8 @@ class Map
             for (int y = 1; y <= Height - 1; y++)
             {
                 bool shared = y < Height - 1
-                    && tiles[y, x] == Tile.Wall
-                    && tiles[y, x - 1] == Tile.Floor && tiles[y, x + 1] == Tile.Floor
+                    && tiles[y, x].Type == TileType.Wall
+                    && tiles[y, x - 1].Type == TileType.Floor && tiles[y, x + 1].Type == TileType.Floor
                     && IsWall(x, y - 1) && IsWall(x, y + 1);
 
                 if (shared) { run.Add((x, y)); continue; }
@@ -796,7 +819,7 @@ class Map
                 if (spots.Count == 0) spots = run;
 
                 var (dx, dy) = spots[rng.Next(spots.Count)];
-                tiles[dy, dx] = Tile.Door;
+                tiles[dy, dx].Type = TileType.Door;
             }
         }
         run.Clear();
@@ -809,11 +832,11 @@ class Map
         {
             if (horizontal)
             {
-                if (tiles[y - 1, x + d] != Tile.Floor || tiles[y + 1, x + d] != Tile.Floor) return false;
+                if (tiles[y - 1, x + d].Type != TileType.Floor || tiles[y + 1, x + d].Type != TileType.Floor) return false;
             }
             else
             {
-                if (tiles[y + d, x - 1] != Tile.Floor || tiles[y + d, x + 1] != Tile.Floor) return false;
+                if (tiles[y + d, x - 1].Type != TileType.Floor || tiles[y + d, x + 1].Type != TileType.Floor) return false;
             }
         }
         return true;
@@ -854,14 +877,14 @@ class Map
             for (int x = 1; x < Width - 1; x++)
             {
                 if (reserved[y, x]) continue;
-                if (tiles[y, x] != Tile.Wall) continue;
+                if (tiles[y, x].Type != TileType.Wall) continue;
                 if (!IsFlatWallFacing(x, y, IsHall)) continue;
 
                 double roll = rng.NextDouble();
                 if (roll < NeonChance)
-                    tiles[y, x] = NeonTiles[rng.Next(NeonTiles.Length)];
+                    tiles[y, x].Type = NeonTiles[rng.Next(NeonTiles.Length)];
                 else if (roll < NeonChance + WindowChance)
-                    tiles[y, x] = Tile.Window;
+                    tiles[y, x].Type = TileType.Window;
             }
     }
 
@@ -878,18 +901,18 @@ class Map
     }
 
     // Part of a building's wall (plain, window or neon: a decorated tile is still wall)
-    bool IsWall(int x, int y) => TileInfo.BlocksLight(tiles[y, x]);
+    bool IsWall(int x, int y) => TileInfo.BlocksLight(tiles[y, x].Type);
 
     // Open ground outside the buildings
     bool IsHall(int x, int y) =>
-        tiles[y, x] is Tile.HallFloor or Tile.Empty;
+        tiles[y, x].Type is TileType.HallFloor or TileType.Empty;
 
     // Fills a rectangle with one tile type
-    void Fill(Rect area, Tile tile)
+    void Fill(Rect area, TileType tile)
     {
         for (int y = area.Y; y < area.Bottom; y++)
             for (int x = area.X; x < area.Right; x++)
-                tiles[y, x] = tile;
+                tiles[y, x].Type = tile;
     }
 
     // ───────────────────────── Look: shades and glow ─────────────────────────
@@ -945,8 +968,8 @@ class Map
         for (int y = 0; y < Height; y++)
             for (int x = 0; x < Width; x++)
             {
-                if (!TileInfo.IsLightSource(tiles[y, x])) continue;
-                Rgb color = TileInfo.Look(tiles[y, x]).Fg;
+                if (!TileInfo.IsLightSource(tiles[y, x].Type)) continue;
+                Rgb color = TileInfo.Look(tiles[y, x].Type).Fg;
 
                 queue.Clear();
                 visited.Clear();
@@ -957,7 +980,7 @@ class Map
                 {
                     int nx = x + dx, ny = y + dy;
                     if (nx < 0 || nx >= Width || ny < 0 || ny >= Height) continue;
-                    if (TileInfo.BlocksLight(tiles[ny, nx]) || tiles[ny, nx] == Tile.Floor) continue;
+                    if (TileInfo.BlocksLight(tiles[ny, nx].Type) || tiles[ny, nx].Type == TileType.Floor) continue;
 
                     queue.Enqueue((nx, ny, 1));
                     visited.Add((nx, ny));
@@ -977,7 +1000,7 @@ class Map
                     {
                         int nx = cx + dx, ny = cy + dy;
                         if (nx < 0 || nx >= Width || ny < 0 || ny >= Height) continue;
-                        if (TileInfo.BlocksLight(tiles[ny, nx])) continue;
+                        if (TileInfo.BlocksLight(tiles[ny, nx].Type)) continue;
                         if (!visited.Add((nx, ny))) continue;   // already reached by a shorter path
 
                         queue.Enqueue((nx, ny, distance + 1));
@@ -1002,8 +1025,7 @@ class Map
 
     // Returns true if in bounds and not solid
     public bool IsWalkable(int x, int y) =>
-        x >= 0 && x < Width && y >= 0 && y < Height && !TileInfo.IsSolid(tiles[y, x]);
-
+    x >= 0 && x < Width && y >= 0 && y < Height && !TileInfo.IsSolid(tiles[y, x]);
     // ── Drawing ──
 
     // Works out how every tile of the world looks (its character and colors, with the brightness shade
@@ -1048,7 +1070,7 @@ class Map
     public void UpdateVision(int playerX, int playerY)
     {
         fov.Compute(playerX, playerY, SightRadius,
-                    (x, y) => TileInfo.BlocksSight(tiles[y, x]),
+                    (x, y) => TileInfo.BlocksSight(tiles[y, x].Type),
                     (x, y) => lit[y, x], DarkSightRadius);
 
         if (DebugRevealMap)
@@ -1235,10 +1257,10 @@ class Map
         frame.Clear();
     }
 
-    public Tile TileAt(int x, int y) => tiles[y, x];
+    public TileType TileAt(int x, int y) => tiles[y, x].Type;
 
     // The tile of this kind nearest to (nearX, nearY), or null if the floor has none
-    public (int X, int Y)? FindTile(Tile kind, int nearX, int nearY)
+    public (int X, int Y)? FindTile(TileType kind, int nearX, int nearY)
     {
         (int X, int Y)? best = null;
         int bestDistance = int.MaxValue;
@@ -1246,7 +1268,7 @@ class Map
         for (int y = 0; y < Height; y++)
             for (int x = 0; x < Width; x++)
             {
-                if (tiles[y, x] != kind) continue;
+                if (tiles[y, x].Type != kind) continue;
 
                 int distance = Math.Abs(x - nearX) + Math.Abs(y - nearY);
                 if (distance < bestDistance)
@@ -1260,15 +1282,15 @@ class Map
     }
 
     // How each tile type is written in the HUD
-    static readonly Dictionary<Tile, string> TileNames = BuildTileNames();
+    static readonly Dictionary<TileType, string> TileNames = BuildTileNames();
 
-    static Dictionary<Tile, string> BuildTileNames()
+    static Dictionary<TileType, string> BuildTileNames()
     {
-        var names = new Dictionary<Tile, string>();
-        foreach (Tile tile in Enum.GetValues<Tile>())
+        var names = new Dictionary<TileType, string>();
+        foreach (TileType tile in Enum.GetValues<TileType>())
             names[tile] = Humanize(tile.ToString());
 
-        names[Tile.Empty] = "Bare ground";   // rename any tile here
+        names[TileType.Empty] = "Bare ground";   // rename any tile here
         return names;
     }
 
@@ -1285,22 +1307,56 @@ class Map
     }
 
     // The left panel: what the player is standing on
+
     void DrawPanel(int playerX, int playerY)
     {
-        Tile here = tiles[playerY, playerX];
+        Tile tile = tiles[playerY, playerX];
+        TileType here = tile.Type;
 
         frame.Append(Esc).Append("0m");
-        AppendColor(38, 0x808080);                     // grey label
+        AppendColor(38, 0x808080);
         WritePanelLine(0, "STANDING ON");
 
-        frame.Append(Esc).Append("0m");                // default colors for the value
+        frame.Append(Esc).Append("0m");
         WritePanelLine(1, TileNames[here]);
 
-        // A hint when the tile can be used (the keys from TryChangeFloor)
-        WritePanelLine(2, here is Tile.Elevator or Tile.Vent ? "W : up    s : down" : "");
+        // A hint when the tile can be used
+        WritePanelLine(2, here is TileType.Elevator or TileType.Vent
+            ? "W : up    s : down"
+            : "");
+
+        // ─────────────── OBJECTS ───────────────
+
+        frame.Append(Esc).Append("0m");
+        AppendColor(38, 0x808080);
+        WritePanelLine(4, "OBJECTS");
+
+        frame.Append(Esc).Append("0m");
+
+        if (tile.Objects.Count == 0)
+        {
+            WritePanelLine(5, "None");
+        }
+        else
+        {
+            // Display up to 5 objects
+            for (int i = 0; i < 5; i++)
+            {
+                if (i < tile.Objects.Count)
+                    WritePanelLine(5 + i, "- " + tile.Objects[i].Name);
+                else
+                    WritePanelLine(5 + i, "");
+            }
+
+            // Indicate if there are more than 5 objects
+            WritePanelLine(10, tile.Objects.Count > 5
+                ? $"+ {tile.Objects.Count - 5} more"
+                : "");
+        }
 
         frame.Append(Esc).Append("0m");
     }
+
 
     // One line of the panel, padded to the panel width so it fully overwrites the previous text.
     // (Plain ASCII only: the frame is sent as ASCII.)
