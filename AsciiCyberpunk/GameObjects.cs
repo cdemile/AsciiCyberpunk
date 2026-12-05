@@ -16,7 +16,7 @@ abstract class GameObject
 
     public char Glyph { get; }
     public Rgb Color { get; }
-    public bool IsSolid { get; }
+    public virtual bool IsSolid { get; }
     protected GameObject(
         string name,
         ObjectCategory category,

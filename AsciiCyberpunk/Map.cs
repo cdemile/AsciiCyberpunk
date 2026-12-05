@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Linq;
 
 namespace AsciiCyberpunk;
 
@@ -46,7 +47,7 @@ class Map
     const double RememberedBrightness = 0.35;    // how bright a remembered tile is drawn (0 = invisible, 1 = normal)
     const double LitRoomChance = 0.5;   // chance that a building is lit (otherwise only adjacent tiles are visible)
     const int DarkSightRadius = 2;      // how far the player sees in the dark, in tiles
-    const bool DebugRevealMap = true;   // DEBUG: true = the whole map is remembered from the start
+    const bool DebugRevealMap = false;   // DEBUG: true = the whole map is remembered from the start
 
     // ── City tuning: play with these numbers ──
     const double ShareWallChance = 0.5;   // chance, per side, that the next room shares this room's wall (otherwise a 1-tile alley is left)
@@ -79,6 +80,7 @@ class Map
     const int MarginLeft = 4;                    // the viewport starts on the left
     const int MarginTop = 2;                 // empty rows between the window top and the viewport
     const int HudLines = 2;                  // lines of text shown under the viewport
+    public string lastMessage;
 
     // ANSI escape codes: "ESC [" starts a command (color, cursor move, erase...)
     // Colors use the true color form: ESC[38;2;R;G;Bm (text) and ESC[48;2;R;G;Bm (background)
@@ -183,14 +185,17 @@ class Map
                     'W' => new Tile(TileType.Window),
                     'E' => new Tile(TileType.Elevator),
                     'V' => new Tile(TileType.Vent),
-                    '+' => new Tile(TileType.Door),
+
+                    '+' => CreateDoorTile(x, y),
                     'L' => new Tile(TileType.LockedDoor),
+
                     '.' or '@' => new Tile(TileType.HallFloor),
                     ',' => new Tile(TileType.Floor),
                     'p' => new Tile(TileType.NeonPink),
                     'c' => new Tile(TileType.NeonCyan),
                     'y' => new Tile(TileType.NeonYellow),
                     'v' => new Tile(TileType.NeonPurple),
+
                     _ => throw new InvalidOperationException($"Unknown character '{c}' at ({x}, {y})")
                 };
 
@@ -207,28 +212,39 @@ class Map
             for (int rx = 0; rx < block.Rows[ry].Length; rx++)
             {
                 int x = block.X + rx, y = block.Y + ry;
-                tiles[y, x] = TileFromChar(block.Rows[ry][rx]);
+                tiles[y, x] = TileFromChar(block.Rows[ry][rx], x, y);
                 reserved[y, x] = true;
                 lit[y, x] = true;
             }
     }
-    static Tile TileFromChar(char c) => c switch
+    static Tile TileFromChar(char c, int x, int y) => c switch
     {
         '#' => new Tile(TileType.Wall),
         'C' => new Tile(TileType.Counter),
         'W' => new Tile(TileType.Window),
         'E' => new Tile(TileType.Elevator),
         'V' => new Tile(TileType.Vent),
-        '+' => new Tile(TileType.Door),
+
+        '+' => CreateDoorTile(x, y),
+
         'L' => new Tile(TileType.LockedDoor),
+
         '.' or '@' => new Tile(TileType.HallFloor),
         ',' => new Tile(TileType.Floor),
         'p' => new Tile(TileType.NeonPink),
         'c' => new Tile(TileType.NeonCyan),
         'y' => new Tile(TileType.NeonYellow),
         'v' => new Tile(TileType.NeonPurple),
+
         _ => throw new InvalidOperationException($"Unknown layout character '{c}'")
     };
+
+    static Tile CreateDoorTile(int x, int y)
+    {
+        Tile tile = new Tile(TileType.HallFloor);
+        tile.Objects.Add(new Door(x, y));
+        return tile;
+    }
 
     // Digs a hall, 3 tiles wide, straight down from (centerX, startY) until it meets a hall of the city
     void ConnectPrefab(int centerX, int startY)
@@ -740,7 +756,8 @@ class Map
             if (candidates.Count == 0) continue;
 
             var (doorX, doorY) = candidates[rng.Next(candidates.Count)];
-            tiles[doorY, doorX].Type = TileType.Door;
+            tiles[doorY, doorX].Type = TileType.Floor;
+            tiles[doorY, doorX].Objects.Add(new Door(doorX, doorY));
         }
     }
 
@@ -819,7 +836,8 @@ class Map
                 if (spots.Count == 0) spots = run;
 
                 var (dx, dy) = spots[rng.Next(spots.Count)];
-                tiles[dy, dx].Type = TileType.Door;
+                tiles[dy, dx].Type = TileType.Floor;
+                tiles[dy, dx].Objects.Add(new Door(dx, dy));
             }
         }
         run.Clear();
@@ -1070,7 +1088,9 @@ class Map
     public void UpdateVision(int playerX, int playerY)
     {
         fov.Compute(playerX, playerY, SightRadius,
-                    (x, y) => TileInfo.BlocksSight(tiles[y, x].Type),
+                    (x, y) =>
+                            TileInfo.BlocksSight(tiles[y, x].Type) ||
+                            tiles[y, x].Objects.OfType<Door>().Any(door => !door.IsOpen),
                     (x, y) => lit[y, x], DarkSightRadius);
 
         if (DebugRevealMap)
@@ -1281,6 +1301,88 @@ class Map
         return best;
     }
 
+    public Door? GetNearbyDoor(int playerX, int playerY)
+    {
+        for (int y = 0; y < Height; y++)
+        {
+            for (int x = 0; x < Width; x++)
+            {
+                foreach (GameObject obj in tiles[y, x].Objects)
+                {
+                    if (obj is not Door door)
+                        continue;
+
+                    // Distance from the original doorway
+                    int doorwayDistance =
+                        Math.Abs(playerX - door.X) +
+                        Math.Abs(playerY - door.Y);
+
+                    // Distance from the door's current position
+                    int doorDistance =
+                        Math.Abs(playerX - x) +
+                        Math.Abs(playerY - y);
+
+                    if (doorwayDistance == 1 || doorDistance == 1)
+                        return door;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    public Door? GetDoorAt(int x, int y)
+    {
+        if (x < 0 || x >= Width || y < 0 || y >= Height)
+            return null;
+
+        return tiles[y, x].Objects.OfType<Door>().FirstOrDefault();
+    }
+
+    public bool IsDoorwayOccupied(int x, int y)
+    {
+        if (x < 0 || x >= Width || y < 0 || y >= Height)
+            return true;
+
+        return tiles[y, x].Objects.Any(obj => obj is not Door);
+    }
+
+    public void MoveDoor(Door door, int targetX, int targetY)
+    {
+        if (!InBounds(targetX, targetY))
+            return;
+
+        // Find the door's current position
+        int oldX = -1;
+        int oldY = -1;
+
+        for (int y = 0; y < Height; y++)
+        {
+            for (int x = 0; x < Width; x++)
+            {
+                if (tiles[y, x].Objects.Remove(door))
+                {
+                    oldX = x;
+                    oldY = y;
+                    break;
+                }
+            }
+
+            if (oldX != -1)
+                break;
+        }
+
+        if (oldX == -1)
+            return;
+
+        // Move the door to its new tile
+        tiles[targetY, targetX].Objects.Add(door);
+
+        // Refresh both positions in the rendering cache
+        BakeCell(oldX, oldY);
+        BakeCell(targetX, targetY);
+    }
+
     // How each tile type is written in the HUD
     static readonly Dictionary<TileType, string> TileNames = BuildTileNames();
 
@@ -1354,16 +1456,54 @@ class Map
                 : "");
         }
 
+        // ─────────────── DOOR INTERACTION ───────────────
+
+        Door? nearbyDoor = GetNearbyDoor(playerX, playerY);
+
+        if (nearbyDoor != null)
+        {
+            frame.Append(Esc).Append("0m");
+            AppendColor(38, 0xD6B45C);
+
+            WritePanelLine(
+                12,
+                nearbyDoor.IsOpen
+                    ? "D - Close door"
+                    : "D - Open door"
+            );
+        }
+        else
+        {
+            WritePanelLine(12, "");
+        }
+
+        // ─────────────── LAST MESSAGE ───────────────
+
+        if (lastMessage != null)
+        {
+            frame.Append(Esc).Append("0m");
+            AppendColor(38, 0xA0A0A0);
+
+            WritePanelLine(15, lastMessage);
+        }
+
         frame.Append(Esc).Append("0m");
     }
 
 
     // One line of the panel, padded to the panel width so it fully overwrites the previous text.
     // (Plain ASCII only: the frame is sent as ASCII.)
-    void WritePanelLine(int line, string text)
+    public void WritePanelLine(int line, string text)
     {
         AppendMove(PanelStart, MarginTop + line);
         if (text.Length > PanelWidth) text = text[..PanelWidth];
         frame.Append(text.PadRight(PanelWidth));
     }
+
+    public bool TileHasObjects(int x, int y)
+    {
+        return !InBounds(x, y) || tiles[y, x].Objects.Count > 0;
+    }
+
+
 }

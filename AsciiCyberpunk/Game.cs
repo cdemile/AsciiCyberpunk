@@ -48,6 +48,13 @@ class Game
             ConsoleKey key = info.Key;
             if (key == ConsoleKey.Q) break;
 
+            // Interact with nearby objects
+            if (key == ConsoleKey.D)
+            {
+                needsRedraw = TryInteractDoor() || map.WindowResized;
+                continue;
+            }
+
             // < goes up, > goes down (when standing on an elevator or a vent)
             if (info.KeyChar == 'w' || info.KeyChar == 's')
             {
@@ -117,5 +124,80 @@ class Game
         Console.Clear();
         map.Invalidate();   // this map may remember an older screen: redraw everything
         return true;
+    }
+
+
+    Door? GetNearbyDoor() =>
+    map.GetNearbyDoor(playerX, playerY);
+
+    bool TryInteractDoor()
+    {
+        Door? door = GetNearbyDoor();
+
+        if (door == null)
+        {
+            AddMessage("There's no door here");
+            return true;
+        }
+
+        // ─────────────── CLOSE DOOR ───────────────
+
+        if (door.IsOpen)
+        {
+            // Make sure the original doorway is available
+            if (map.IsDoorwayOccupied(door.X, door.Y))
+            {
+                AddMessage("Something seems to be blocking the door");
+                return false;
+            }
+
+            map.MoveDoor(door, door.X, door.Y);
+            door.Close();
+            AddMessage("You close the door.");
+            return true;
+        }
+
+        // ─────────────── OPEN DOOR ───────────────
+
+        // Direction from the door toward the player
+        int dx = Math.Sign(playerX - door.X);
+        int dy = Math.Sign(playerY - door.Y);
+
+        // Direction away from the player
+        int awayX = -dx;
+        int awayY = -dy;
+
+        // Rotate 90 degrees clockwise
+        int rightX = -awayY;
+        int rightY = awayX;
+
+        // Calculate diagonal destination
+        int targetX = door.X + awayX + rightX;
+        int targetY = door.Y + awayY + rightY;
+
+        // Make sure the destination is available
+        if (!map.IsWalkable(targetX, targetY))
+        {
+            AddMessage("Something seems to be blocking the door");
+            return false;
+        }
+
+        if (map.TileHasObjects(targetX, targetY))
+        {
+            AddMessage("Something seems to be blocking the door");
+            return false;
+        }
+
+        // Move the door and update its state
+        map.MoveDoor(door, targetX, targetY);
+        door.Open();
+        AddMessage("You open the door.");
+
+        return true;
+    }
+
+    void AddMessage(string message)
+    {
+        map.lastMessage = message;
     }
 }
