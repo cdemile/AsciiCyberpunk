@@ -151,10 +151,10 @@ class Map
 
         // ─────────────── TEST OBJECTS ───────────────
 
-        tiles[16, 25].Objects.Add(new Scrap());
+        tiles[16, 25].Objects.Add(new Ammunition(AmmoType.Heavy, 15));
 
-        tiles[18, 25].Objects.Add(new Scrap());
-        tiles[18, 25].Objects.Add(new Flashlight());
+        tiles[18, 25].Objects.Add(new Ammunition(AmmoType.Heavy, 10));
+        tiles[18, 25].Objects.Add(new Ammunition(AmmoType.Shells, 3));
 
         tiles[18, 27].Objects.Add(new Key(KeyTypes.Elevator));
 
@@ -1461,9 +1461,18 @@ class Map
 
                 string marker = selected ? "> " : "- ";
 
+                GameObject item = displayedObjects[i];
+
+                string itemName = item.Name;
+
+                if (item.StackCount > 1)
+                {
+                    itemName += $" x{item.StackCount}";
+                }
+
                 WritePanelLine(
                     5 + i,
-                    marker + displayedObjects[i].Name
+                    marker + itemName
                 );
             }
             else
@@ -1512,7 +1521,7 @@ class Map
         frame.Append(Esc).Append("0m");
         AppendColor(38, 0x808080);
         WritePanelLine(17, "INVENTORY");
-        WritePanelLine(18, "UP/DOWN: Cycle   I: Drop");
+        WritePanelLine(18, "UP/DOWN: Cycle   O: Drop");
 
         int visibleItems = 5;
         int inventoryCount = player.inventory.Count;
@@ -1530,7 +1539,7 @@ class Map
 
             if (itemIndex >= inventoryCount)
             {
-                WritePanelLine(20 + i, "");
+                WritePanelLine(19 + i, "");
                 continue;
             }
 
@@ -1545,10 +1554,16 @@ class Map
 
             string marker = selected ? "> " : "  ";
 
-            WritePanelLine(
-                20 + i,
-                marker + player.inventory[itemIndex].Name
-            );
+            GameObject item = player.inventory[itemIndex];
+
+            string itemName = item.Name;
+
+            if (item.StackCount > 1)
+            {
+                itemName += $" x{item.StackCount}";
+            }
+
+            WritePanelLine(19 + i, marker + itemName);
         }
 
         frame.Append(Esc).Append("0m");
@@ -1596,7 +1611,26 @@ class Map
         if (!InBounds(x, y))
             return;
 
-        tiles[y, x].Objects.Add(obj);
+        Tile tile = tiles[y, x];
+
+        // Try merging with existing stacks.
+        foreach (GameObject existing in tile.Objects)
+        {
+            if (obj.StackCount <= 0)
+                break;
+
+            if (existing.StackCount >= existing.MaxStackSize)
+                continue;
+
+            existing.AddToStack(obj);
+        }
+
+        // If some items remain, create a new stack.
+        if (obj.StackCount > 0)
+        {
+            tile.Objects.Add(obj);
+        }
+
         BakeCell(x, y);
     }
 }

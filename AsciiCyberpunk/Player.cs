@@ -71,6 +71,24 @@ class Player
         SelectedGroundItemIndex = 0;
     }
 
+    public void AddToInventory(GameObject item)
+    {
+        foreach (GameObject existingItem in inventory)
+        {
+            if (existingItem.StackCount >= existingItem.MaxStackSize)
+                continue;
+
+            existingItem.AddToStack(item);
+
+            if (item.StackCount == 0)
+                return;
+        }
+
+        // If the item could not fit entirely into an existing stack,
+        // keep the remaining quantity in a new inventory slot.
+        inventory.Add(item);
+    }
+
     public GameObject? DropSelectedItem()
     {
         if (inventory.Count == 0)
@@ -79,11 +97,12 @@ class Player
         GameObject item = inventory[SelectedInventoryIndex];
 
         inventory.RemoveAt(SelectedInventoryIndex);
-        UpdateKeyTypes();
 
-        // Keep the selection index valid
+        // Keep the selected index within the inventory bounds.
         if (SelectedInventoryIndex >= inventory.Count)
+        {
             SelectedInventoryIndex = Math.Max(0, inventory.Count - 1);
+        }
 
         return item;
     }

@@ -105,7 +105,7 @@ class Game
 
                         if (map.RemoveObjectAt(playerX, playerY, selected))
                         {
-                            player.inventory.Add(selected);
+                            player.AddToInventory(selected);
                             player.UpdateKeyTypes();
                             AddMessage($"Picked up {selected.Name}.");
                         }
@@ -121,7 +121,7 @@ class Game
             }
 
             // ─────────────── DROP ITEM ───────────────
-            if (key == ConsoleKey.I)
+            if (key == ConsoleKey.O)
             {
                 GameObject? droppedItem = player.DropSelectedItem();
 
@@ -129,6 +129,7 @@ class Game
                 {
                     map.AddObjectAt(playerX, playerY, droppedItem);
                     AddMessage($"You dropped {droppedItem.Name}.");
+                    player.UpdateKeyTypes();
                 }
                 else
                 {
