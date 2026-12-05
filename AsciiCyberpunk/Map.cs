@@ -186,8 +186,15 @@ class Map
                     'E' => new Tile(TileType.Elevator),
                     'V' => new Tile(TileType.Vent),
 
-                    '+' => CreateDoorTile(x, y),
-                    'L' => new Tile(TileType.LockedDoor),
+                    '+' => CreateDoorTile(x, y, KeyTypes.None),
+
+                    'e' => CreateDoorTile(x, y, KeyTypes.Elevator),
+
+                    'o' => CreateDoorTile(x, y, KeyTypes.ExecutiveOffice),
+
+                    'd' => CreateDoorTile(x, y, KeyTypes.PackageDeliveryArea),
+
+                    'n' => CreateDoorTile(x, y, KeyTypes.NetRunnerChamber),
 
                     '.' or '@' => new Tile(TileType.HallFloor),
                     ',' => new Tile(TileType.Floor),
@@ -196,7 +203,7 @@ class Map
                     'y' => new Tile(TileType.NeonYellow),
                     'v' => new Tile(TileType.NeonPurple),
 
-                    _ => throw new InvalidOperationException($"Unknown character '{c}' at ({x}, {y})")
+                    _ => throw new InvalidOperationException($"Unknown layout character '{c}'")
                 };
 
                 lit[y, x] = true;   // the whole lobby is lit for now
@@ -225,9 +232,15 @@ class Map
         'E' => new Tile(TileType.Elevator),
         'V' => new Tile(TileType.Vent),
 
-        '+' => CreateDoorTile(x, y),
+        '+' => CreateDoorTile(x, y, KeyTypes.None),
 
-        'L' => new Tile(TileType.LockedDoor),
+        'e' => CreateDoorTile(x, y, KeyTypes.Elevator),
+
+        'o' => CreateDoorTile(x, y, KeyTypes.ExecutiveOffice),
+
+        'd' => CreateDoorTile(x, y, KeyTypes.PackageDeliveryArea),
+
+        'n' => CreateDoorTile(x, y, KeyTypes.NetRunnerChamber),
 
         '.' or '@' => new Tile(TileType.HallFloor),
         ',' => new Tile(TileType.Floor),
@@ -239,10 +252,10 @@ class Map
         _ => throw new InvalidOperationException($"Unknown layout character '{c}'")
     };
 
-    static Tile CreateDoorTile(int x, int y)
+    static Tile CreateDoorTile(int x, int y, KeyTypes type)
     {
-        Tile tile = new Tile(TileType.HallFloor);
-        tile.Objects.Add(new Door(x, y));
+        Tile tile = new Tile(TileType.Floor);
+        tile.Objects.Add(new Door(x, y, type));
         return tile;
     }
 
@@ -757,7 +770,7 @@ class Map
 
             var (doorX, doorY) = candidates[rng.Next(candidates.Count)];
             tiles[doorY, doorX].Type = TileType.Floor;
-            tiles[doorY, doorX].Objects.Add(new Door(doorX, doorY));
+            tiles[doorY, doorX].Objects.Add(new Door(doorX, doorY, KeyTypes.None));
         }
     }
 
@@ -837,7 +850,7 @@ class Map
 
                 var (dx, dy) = spots[rng.Next(spots.Count)];
                 tiles[dy, dx].Type = TileType.Floor;
-                tiles[dy, dx].Objects.Add(new Door(dx, dy));
+                tiles[dy, dx].Objects.Add(new Door(dx, dy, KeyTypes.None));
             }
         }
         run.Clear();
@@ -1329,14 +1342,6 @@ class Map
         }
 
         return null;
-    }
-
-    public Door? GetDoorAt(int x, int y)
-    {
-        if (x < 0 || x >= Width || y < 0 || y >= Height)
-            return null;
-
-        return tiles[y, x].Objects.OfType<Door>().FirstOrDefault();
     }
 
     public bool IsDoorwayOccupied(int x, int y)

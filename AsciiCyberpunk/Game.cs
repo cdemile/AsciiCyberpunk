@@ -25,6 +25,7 @@ class Game
     {
         playerX = map.SpawnX;
         playerY = map.SpawnY;
+        player.keyTypes.Add(KeyTypes.Elevator);
 
         Console.CursorVisible = false;
         Console.Clear();
@@ -148,7 +149,7 @@ class Game
             if (map.IsDoorwayOccupied(door.X, door.Y))
             {
                 AddMessage("Something seems to be blocking the door");
-                return false;
+                return true;
             }
 
             map.MoveDoor(door, door.X, door.Y);
@@ -179,20 +180,37 @@ class Game
         if (!map.IsWalkable(targetX, targetY))
         {
             AddMessage("Something seems to be blocking the door");
-            return false;
+            return true;
         }
 
         if (map.TileHasObjects(targetX, targetY))
         {
             AddMessage("Something seems to be blocking the door");
-            return false;
+            return true;
         }
 
-        // Move the door and update its state
-        map.MoveDoor(door, targetX, targetY);
-        door.Open();
-        AddMessage("You open the door.");
+        if (door.keyType == KeyTypes.None)
+        {
+            // Move the door and update its state
+            map.MoveDoor(door, targetX, targetY);
+            door.Open();
+            AddMessage("You open the door.");
+            return true;
+        }
 
+        foreach (KeyTypes k in player.keyTypes)
+        {
+            if (k == door.keyType)
+            {
+                // Move the door and update its state
+                map.MoveDoor(door, targetX, targetY);
+                door.Open();
+                AddMessage("You unlock and open the door.");
+                return true;
+            }
+        }
+
+        AddMessage("The reader doesnt seem to recognize your keycards");
         return true;
     }
 
