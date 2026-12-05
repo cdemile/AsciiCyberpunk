@@ -156,7 +156,7 @@ class Map
         tiles[18, 25].Objects.Add(new Scrap());
         tiles[18, 25].Objects.Add(new Flashlight());
 
-        tiles[18, 27].Objects.Add(new Key());
+        tiles[18, 27].Objects.Add(new Key(KeyTypes.Elevator));
 
         // Refresh affected cells
         BakeCell(25, 16);
@@ -1439,7 +1439,7 @@ class Map
 
         WritePanelLine(4, player.IsPickingUp
             ? "PICK UP - ENTER TO COLLECT"
-            : "OBJECTS");
+            : "OBJECTS - Press P to pickup");
 
         List<GameObject> displayedObjects = player.IsPickingUp
             ? tile.Objects.Where(obj => obj.CanPickup).ToList()
@@ -1512,6 +1512,7 @@ class Map
         frame.Append(Esc).Append("0m");
         AppendColor(38, 0x808080);
         WritePanelLine(17, "INVENTORY");
+        WritePanelLine(18, "UP/DOWN: Cycle   I: Drop");
 
         int visibleItems = 5;
         int inventoryCount = player.inventory.Count;
@@ -1529,7 +1530,7 @@ class Map
 
             if (itemIndex >= inventoryCount)
             {
-                WritePanelLine(18 + i, "");
+                WritePanelLine(20 + i, "");
                 continue;
             }
 
@@ -1545,7 +1546,7 @@ class Map
             string marker = selected ? "> " : "  ";
 
             WritePanelLine(
-                18 + i,
+                20 + i,
                 marker + player.inventory[itemIndex].Name
             );
         }

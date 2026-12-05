@@ -25,7 +25,6 @@ class Game
     {
         playerX = map.SpawnX;
         playerY = map.SpawnY;
-        player.keyTypes.Add(KeyTypes.Elevator);
 
         Console.CursorVisible = false;
         Console.Clear();
@@ -107,6 +106,7 @@ class Game
                         if (map.RemoveObjectAt(playerX, playerY, selected))
                         {
                             player.inventory.Add(selected);
+                            player.UpdateKeyTypes();
                             AddMessage($"Picked up {selected.Name}.");
                         }
                     }
@@ -121,7 +121,7 @@ class Game
             }
 
             // ─────────────── DROP ITEM ───────────────
-            if (key == ConsoleKey.O)
+            if (key == ConsoleKey.I)
             {
                 GameObject? droppedItem = player.DropSelectedItem();
 

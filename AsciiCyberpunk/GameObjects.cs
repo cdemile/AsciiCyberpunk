@@ -6,7 +6,8 @@ enum ObjectCategory : byte
 {
     BasicLoot = 1,
     Item = 2,
-    QuestObject = 3
+    Key = 3,
+    QuestObject = 4,
 }
 
 abstract class GameObject
@@ -59,12 +60,11 @@ class Flashlight : GameObject
 
 class Key : GameObject
 {
-    public Key()
-        : base(
-            "Key to open locked doors",
-            ObjectCategory.QuestObject,
-            '?',
-            new Rgb(210, 175, 15))
+    public KeyTypes KeyType { get; }
+
+    public Key(KeyTypes keyType)
+        : base("Key", ObjectCategory.Item, 'k', new Rgb(255, 180, 0))
     {
+        KeyType = keyType;
     }
 }

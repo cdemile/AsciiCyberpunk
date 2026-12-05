@@ -25,6 +25,22 @@ class Player
             SelectedInventoryIndex = 0;
     }
 
+    public void UpdateKeyTypes()
+    {
+        keyTypes.Clear();
+
+        foreach (GameObject obj in inventory)
+        {
+            if (obj is Key key)
+            {
+                if (!keyTypes.Contains(key.KeyType))
+                {
+                    keyTypes.Add(key.KeyType);
+                }
+            }
+        }
+    }
+
     public bool IsPickingUp { get; private set; } = false;
 
     public int SelectedGroundItemIndex { get; private set; } = 0;
@@ -63,6 +79,7 @@ class Player
         GameObject item = inventory[SelectedInventoryIndex];
 
         inventory.RemoveAt(SelectedInventoryIndex);
+        UpdateKeyTypes();
 
         // Keep the selection index valid
         if (SelectedInventoryIndex >= inventory.Count)
