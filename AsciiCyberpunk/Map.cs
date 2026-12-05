@@ -1111,7 +1111,7 @@ class Map
                 for (int x = 0; x < Width; x++)
                     fov.Seen[y, x] = true;
     }
-    public void Draw(int playerX, int playerY)
+    public void Draw(int playerX, int playerY, Player player)
     {
         long startTicks = Stopwatch.GetTimestamp();
         bytesThisFrame = 0;
@@ -1218,7 +1218,7 @@ class Map
         // 3) HUD, right under the viewport. "ESC[0m" resets the colors, "ESC[K" erases the rest of the line
         frame.Append(Esc).Append("0m");
 
-        DrawPanel(playerX, playerY);
+        DrawPanel(playerX, playerY, player);
 
         AppendMove(MarginLeft, MarginTop + viewH);
         frame.Append($"Position: ({playerX}, {playerY})").Append(Esc).Append('K');
@@ -1415,7 +1415,7 @@ class Map
 
     // The left panel: what the player is standing on
 
-    void DrawPanel(int playerX, int playerY)
+    void DrawPanel(int playerX, int playerY, Player player)
     {
         Tile tile = tiles[playerY, playerX];
         TileType here = tile.Type;
@@ -1436,30 +1436,45 @@ class Map
 
         frame.Append(Esc).Append("0m");
         AppendColor(38, 0x808080);
-        WritePanelLine(4, "OBJECTS");
 
-        frame.Append(Esc).Append("0m");
+        WritePanelLine(4, player.IsPickingUp
+            ? "PICK UP - ENTER TO COLLECT"
+            : "OBJECTS");
 
-        if (tile.Objects.Count == 0)
+        List<GameObject> displayedObjects = player.IsPickingUp
+            ? tile.Objects.Where(obj => obj.CanPickup).ToList()
+            : tile.Objects;
+
+        for (int i = 0; i < 5; i++)
         {
-            WritePanelLine(5, "None");
-        }
-        else
-        {
-            // Display up to 5 objects
-            for (int i = 0; i < 5; i++)
+            if (i < displayedObjects.Count)
             {
-                if (i < tile.Objects.Count)
-                    WritePanelLine(5 + i, "- " + tile.Objects[i].Name);
-                else
-                    WritePanelLine(5 + i, "");
-            }
+                bool selected = player.IsPickingUp &&
+                    i == player.SelectedGroundItemIndex;
 
-            // Indicate if there are more than 5 objects
-            WritePanelLine(10, tile.Objects.Count > 5
-                ? $"+ {tile.Objects.Count - 5} more"
-                : "");
+                frame.Append(Esc).Append("0m");
+
+                if (selected)
+                    AppendColor(38, 0xD6B45C);
+                else
+                    AppendColor(38, 0xA0A0A0);
+
+                string marker = selected ? "> " : "- ";
+
+                WritePanelLine(
+                    5 + i,
+                    marker + displayedObjects[i].Name
+                );
+            }
+            else
+            {
+                WritePanelLine(5 + i, "");
+            }
         }
+
+        WritePanelLine(10, displayedObjects.Count > 5
+            ? $"+ {displayedObjects.Count - 5} more"
+            : "");
 
         // ─────────────── DOOR INTERACTION ───────────────
 
@@ -1492,9 +1507,52 @@ class Map
             WritePanelLine(15, lastMessage);
         }
 
-        frame.Append(Esc).Append("0m");
-    }
+        // ─────────────── INVENTORY ───────────────
 
+        frame.Append(Esc).Append("0m");
+        AppendColor(38, 0x808080);
+        WritePanelLine(17, "INVENTORY");
+
+        int visibleItems = 5;
+        int inventoryCount = player.inventory.Count;
+        int selectedIndex = player.SelectedInventoryIndex;
+
+        // Determine which 5 items to display
+        int startIndex = Math.Max(0, selectedIndex - 2);
+
+        if (startIndex + visibleItems > inventoryCount)
+            startIndex = Math.Max(0, inventoryCount - visibleItems);
+
+        for (int i = 0; i < visibleItems; i++)
+        {
+            int itemIndex = startIndex + i;
+
+            if (itemIndex >= inventoryCount)
+            {
+                WritePanelLine(18 + i, "");
+                continue;
+            }
+
+            bool selected = itemIndex == selectedIndex;
+
+            frame.Append(Esc).Append("0m");
+
+            if (selected)
+                AppendColor(38, 0xD6B45C);
+            else
+                AppendColor(38, 0xA0A0A0);
+
+            string marker = selected ? "> " : "  ";
+
+            WritePanelLine(
+                18 + i,
+                marker + player.inventory[itemIndex].Name
+            );
+        }
+
+        frame.Append(Esc).Append("0m");
+
+    }
 
     // One line of the panel, padded to the panel width so it fully overwrites the previous text.
     // (Plain ASCII only: the frame is sent as ASCII.)
@@ -1510,5 +1568,34 @@ class Map
         return !InBounds(x, y) || tiles[y, x].Objects.Count > 0;
     }
 
+    public List<GameObject> GetPickupableObjectsAt(int x, int y)
+    {
+        if (!InBounds(x, y))
+            return new List<GameObject>();
 
+        return tiles[y, x].Objects
+            .Where(obj => obj.CanPickup)
+            .ToList();
+    }
+
+    public bool RemoveObjectAt(int x, int y, GameObject obj)
+    {
+        if (!InBounds(x, y))
+            return false;
+
+        if (!tiles[y, x].Objects.Remove(obj))
+            return false;
+
+        BakeCell(x, y);
+        return true;
+    }
+
+    public void AddObjectAt(int x, int y, GameObject obj)
+    {
+        if (!InBounds(x, y))
+            return;
+
+        tiles[y, x].Objects.Add(obj);
+        BakeCell(x, y);
+    }
 }

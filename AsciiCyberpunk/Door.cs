@@ -29,6 +29,7 @@ class Door : GameObject
     public int SwingY { get; private set; }
 
     public override bool IsSolid => !IsOpen;
+    public override bool CanPickup => false;
 
 
     public Door(int x, int y, KeyTypes type)

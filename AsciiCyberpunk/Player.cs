@@ -1,8 +1,73 @@
-using System;
+using System.Collections.Generic;
 
 namespace AsciiCyberpunk;
 
 class Player
 {
     public List<KeyTypes> keyTypes = new List<KeyTypes>();
+
+    public List<GameObject> inventory = new List<GameObject>();
+
+    public int SelectedInventoryIndex { get; private set; } = 0;
+
+    public void CycleInventory(int direction)
+    {
+        if (inventory.Count == 0)
+            return;
+
+        SelectedInventoryIndex += direction;
+
+        // Wrap around when reaching either end
+        if (SelectedInventoryIndex < 0)
+            SelectedInventoryIndex = inventory.Count - 1;
+
+        if (SelectedInventoryIndex >= inventory.Count)
+            SelectedInventoryIndex = 0;
+    }
+
+    public bool IsPickingUp { get; private set; } = false;
+
+    public int SelectedGroundItemIndex { get; private set; } = 0;
+
+    public void BeginPickup()
+    {
+        IsPickingUp = true;
+        SelectedGroundItemIndex = 0;
+    }
+
+    public void CycleGroundItems(int direction, int itemCount)
+    {
+        if (!IsPickingUp || itemCount == 0)
+            return;
+
+        SelectedGroundItemIndex += direction;
+
+        if (SelectedGroundItemIndex < 0)
+            SelectedGroundItemIndex = itemCount - 1;
+
+        if (SelectedGroundItemIndex >= itemCount)
+            SelectedGroundItemIndex = 0;
+    }
+
+    public void EndPickup()
+    {
+        IsPickingUp = false;
+        SelectedGroundItemIndex = 0;
+    }
+
+    public GameObject? DropSelectedItem()
+    {
+        if (inventory.Count == 0)
+            return null;
+
+        GameObject item = inventory[SelectedInventoryIndex];
+
+        inventory.RemoveAt(SelectedInventoryIndex);
+
+        // Keep the selection index valid
+        if (SelectedInventoryIndex >= inventory.Count)
+            SelectedInventoryIndex = Math.Max(0, inventory.Count - 1);
+
+        return item;
+    }
 }

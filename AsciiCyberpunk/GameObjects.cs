@@ -17,6 +17,7 @@ abstract class GameObject
     public char Glyph { get; }
     public Rgb Color { get; }
     public virtual bool IsSolid { get; }
+    public virtual bool CanPickup => true;
     protected GameObject(
         string name,
         ObjectCategory category,
@@ -36,7 +37,7 @@ class Scrap : GameObject
 {
     public Scrap()
         : base(
-            "Coin",
+            "Scrap",
             ObjectCategory.BasicLoot,
             '$',
             new Rgb(105, 170, 105))

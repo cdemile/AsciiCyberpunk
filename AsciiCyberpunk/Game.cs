@@ -38,7 +38,7 @@ class Game
             if (needsRedraw)
             {
                 map.UpdateVision(playerX, playerY);
-                map.Draw(playerX, playerY);
+                map.Draw(playerX, playerY, player);
 
                 // Throw away key presses that piled up while we were drawing
                 while (Console.KeyAvailable) Console.ReadKey(true);
@@ -48,6 +48,111 @@ class Game
             ConsoleKeyInfo info = Console.ReadKey(true);
             ConsoleKey key = info.Key;
             if (key == ConsoleKey.Q) break;
+
+            // ─────────────── PICKUP MODE ───────────────
+
+            if (key == ConsoleKey.P && !player.IsPickingUp)
+            {
+                List<GameObject> items =
+                    map.GetPickupableObjectsAt(playerX, playerY);
+
+                if (items.Count > 0)
+                {
+                    player.BeginPickup();
+                    AddMessage("Choose an item to pick up.");
+                }
+                else
+                {
+                    AddMessage("There is nothing to pick up.");
+                }
+
+                needsRedraw = true;
+                continue;
+            }
+
+            if (player.IsPickingUp)
+            {
+                List<GameObject> items =
+                    map.GetPickupableObjectsAt(playerX, playerY);
+
+                if (key == ConsoleKey.Escape || key == ConsoleKey.P)
+                {
+                    player.EndPickup();
+                    AddMessage("Cancelled pickup.");
+                    needsRedraw = true;
+                    continue;
+                }
+
+                if (key == ConsoleKey.UpArrow)
+                {
+                    player.CycleGroundItems(-1, items.Count);
+                    needsRedraw = true;
+                    continue;
+                }
+
+                if (key == ConsoleKey.DownArrow)
+                {
+                    player.CycleGroundItems(1, items.Count);
+                    needsRedraw = true;
+                    continue;
+                }
+
+                if (key == ConsoleKey.Enter)
+                {
+                    if (items.Count > 0)
+                    {
+                        GameObject selected =
+                            items[player.SelectedGroundItemIndex];
+
+                        if (map.RemoveObjectAt(playerX, playerY, selected))
+                        {
+                            player.inventory.Add(selected);
+                            AddMessage($"Picked up {selected.Name}.");
+                        }
+                    }
+
+                    player.EndPickup();
+                    needsRedraw = true;
+                    continue;
+                }
+
+                // Don't let other keys trigger movement while choosing an item.
+                continue;
+            }
+
+            // ─────────────── DROP ITEM ───────────────
+            if (key == ConsoleKey.O)
+            {
+                GameObject? droppedItem = player.DropSelectedItem();
+
+                if (droppedItem != null)
+                {
+                    map.AddObjectAt(playerX, playerY, droppedItem);
+                    AddMessage($"You dropped {droppedItem.Name}.");
+                }
+                else
+                {
+                    AddMessage("Your inventory is empty.");
+                }
+
+                needsRedraw = true;
+                continue;
+            }
+
+            if (key == ConsoleKey.UpArrow)
+            {
+                player.CycleInventory(-1);
+                needsRedraw = true;
+                continue;
+            }
+
+            if (key == ConsoleKey.DownArrow)
+            {
+                player.CycleInventory(1);
+                needsRedraw = true;
+                continue;
+            }
+
 
             // Interact with nearby objects
             if (key == ConsoleKey.D)
@@ -126,7 +231,6 @@ class Game
         map.Invalidate();   // this map may remember an older screen: redraw everything
         return true;
     }
-
 
     Door? GetNearbyDoor() =>
     map.GetNearbyDoor(playerX, playerY);
