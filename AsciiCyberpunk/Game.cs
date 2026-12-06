@@ -106,7 +106,6 @@ class Game
                         if (map.RemoveObjectAt(playerX, playerY, selected))
                         {
                             player.AddToInventory(selected);
-                            player.UpdateKeyTypes();
                             AddMessage($"Picked up {selected.Name}.");
                         }
                     }
@@ -129,7 +128,6 @@ class Game
                 {
                     map.AddObjectAt(playerX, playerY, droppedItem);
                     AddMessage($"You dropped {droppedItem.Name}.");
-                    player.UpdateKeyTypes();
                 }
                 else
                 {
@@ -154,6 +152,16 @@ class Game
                 continue;
             }
 
+            if (key == ConsoleKey.E)
+            {
+                needsRedraw = TryEquipItem() || map.WindowResized;
+                continue;
+            }
+            if (key == ConsoleKey.U)
+            {
+                needsRedraw = TryUnequipItem() || map.WindowResized;
+                continue;
+            }
 
             // Interact with nearby objects
             if (key == ConsoleKey.D)
@@ -162,7 +170,6 @@ class Game
                 continue;
             }
 
-            // < goes up, > goes down (when standing on an elevator or a vent)
             if (info.KeyChar == 'w' || info.KeyChar == 's')
             {
                 needsRedraw = TryChangeFloor(info.KeyChar == 'w' ? 1 : -1) || map.WindowResized;
@@ -207,6 +214,49 @@ class Game
         playerX = nx;
         playerY = ny;
         return true;
+    }
+
+    bool TryEquipItem()
+    {
+
+        if (player.inventory[player.SelectedInventoryIndex].Category != ObjectCategory.Item)
+        {
+            AddMessage("What do you think you're gonna do with this ?");
+            return true;
+        }
+        else if (player.equipedItems.Count == 2)
+        {
+            AddMessage("Your hands are full");
+            return true;
+        }
+        else
+        {
+            if (player.EquipItem())
+            {
+                AddMessage("You Equiped : " + player.inventory[player.SelectedInventoryIndex].Name);
+                return true;
+            }
+            else
+            {
+                AddMessage("You already have " + player.inventory[player.SelectedInventoryIndex].Name + " equipped");
+                return true;
+            }
+        }
+    }
+
+    bool TryUnequipItem()
+    {
+        if (player.equipedItems.IndexOf(player.inventory[player.SelectedInventoryIndex]) == -1)
+        {
+            AddMessage("You dont have this equiped");
+            return true;
+        }
+        else
+        {
+            AddMessage("You Unequiped : " + player.inventory[player.SelectedInventoryIndex].Name);
+            player.UnequipItem();
+            return true;
+        }
     }
 
     // Elevators and vents lead to the next floor. direction: +1 = up, -1 = down.
@@ -303,19 +353,26 @@ class Game
             return true;
         }
 
-        foreach (KeyTypes k in player.keyTypes)
+        bool hasCorrectKey = false;
+        foreach (GameObject go in player.equipedItems)
         {
-            if (k == door.keyType)
+            if (go is Key key && key.KeyType == door.keyType)
             {
-                // Move the door and update its state
                 map.MoveDoor(door, targetX, targetY);
                 door.Open();
                 AddMessage("You unlock and open the door.");
                 return true;
             }
+            else if(go is Key k && k.KeyType != door.keyType)
+            {
+                hasCorrectKey = true;
+            }
         }
 
-        AddMessage("The reader doesnt seem to recognize your keycards");
+        // No matching key found
+        AddMessage(hasCorrectKey
+    ? "The reader doesn't recognize this keycard"
+    : "You don't have a keycard");
         return true;
     }
 

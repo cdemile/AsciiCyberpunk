@@ -1526,6 +1526,7 @@ class Map
         int visibleItems = 5;
         int inventoryCount = player.inventory.Count;
         int selectedIndex = player.SelectedInventoryIndex;
+        List<GameObject> equipedItems = player.equipedItems;
 
         // Determine which 5 items to display
         int startIndex = Math.Max(0, selectedIndex - 2);
@@ -1543,18 +1544,30 @@ class Map
                 continue;
             }
 
+            GameObject item = player.inventory[itemIndex];
+
             bool selected = itemIndex == selectedIndex;
+            bool equiped = false;
+
+            if (equipedItems.IndexOf(item) != -1)
+            {
+                equiped = true;
+            }
+            else
+            {
+                equiped = false;
+            }
 
             frame.Append(Esc).Append("0m");
 
-            if (selected)
+            if (equiped)
+                AppendColor(38, 0xBE3737);
+            else if (selected)
                 AppendColor(38, 0xD6B45C);
             else
                 AppendColor(38, 0xA0A0A0);
 
             string marker = selected ? "> " : "  ";
-
-            GameObject item = player.inventory[itemIndex];
 
             string itemName = item.Name;
 

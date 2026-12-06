@@ -4,9 +4,8 @@ namespace AsciiCyberpunk;
 
 class Player
 {
-    public List<KeyTypes> keyTypes = new List<KeyTypes>();
-
     public List<GameObject> inventory = new List<GameObject>();
+    public List<GameObject> equipedItems = new List<GameObject>();
 
     public int SelectedInventoryIndex { get; private set; } = 0;
 
@@ -25,19 +24,23 @@ class Player
             SelectedInventoryIndex = 0;
     }
 
-    public void UpdateKeyTypes()
+    public bool EquipItem()
     {
-        keyTypes.Clear();
-
-        foreach (GameObject obj in inventory)
-        {
-            if (obj is Key key)
+            int itemIndex = equipedItems.IndexOf(inventory[SelectedInventoryIndex]);
+            if (itemIndex == -1)
             {
-                if (!keyTypes.Contains(key.KeyType))
-                {
-                    keyTypes.Add(key.KeyType);
-                }
+                equipedItems.Add(inventory[SelectedInventoryIndex]);
+                return true;
             }
+            else{return false;}
+    }
+
+    public void UnequipItem()
+    {
+        int itemIndex = equipedItems.IndexOf(inventory[SelectedInventoryIndex]);
+        if (itemIndex != -1)
+        {
+            equipedItems.RemoveAt(itemIndex);
         }
     }
 

@@ -5,9 +5,10 @@ namespace AsciiCyberpunk;
 enum ObjectCategory : byte
 {
     BasicLoot = 1,
-    Item = 2,
-    Key = 3,
-    QuestObject = 4,
+    Ammo = 2,
+    Item = 3,
+    Key = 4,
+    QuestObject = 5,
 }
 
 abstract class GameObject
@@ -105,7 +106,7 @@ class Ammunition : GameObject
     public Ammunition(AmmoType ammoType, int quantity)
         : base(
             ammoType + " Ammunition",
-            ObjectCategory.Item,
+            ObjectCategory.Ammo,
             '=',
             new Rgb(180, 180, 100),
             stackCount: quantity)
