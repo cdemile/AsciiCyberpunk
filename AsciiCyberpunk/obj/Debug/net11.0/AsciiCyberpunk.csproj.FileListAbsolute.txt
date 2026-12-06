@@ -31,3 +31,20 @@ E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyb
 E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyberpunk.genruntimeconfig.cache
 E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\ref\AsciiCyberpunk.dll
 E:\Famille Blabla\Emile\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyb.6C95D007.Up2Date
+C:\AsciiCyberpunk\AsciiCyberpunk\bin\Debug\net11.0\AsciiCyberpunk.exe
+C:\AsciiCyberpunk\AsciiCyberpunk\bin\Debug\net11.0\AsciiCyberpunk.deps.json
+C:\AsciiCyberpunk\AsciiCyberpunk\bin\Debug\net11.0\AsciiCyberpunk.runtimeconfig.json
+C:\AsciiCyberpunk\AsciiCyberpunk\bin\Debug\net11.0\AsciiCyberpunk.runtimeconfig.dev.json
+C:\AsciiCyberpunk\AsciiCyberpunk\bin\Debug\net11.0\AsciiCyberpunk.dll
+C:\AsciiCyberpunk\AsciiCyberpunk\bin\Debug\net11.0\AsciiCyberpunk.pdb
+C:\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyberpunk.GeneratedMSBuildEditorConfig.editorconfig
+C:\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyberpunk.AssemblyInfoInputs.cache
+C:\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyberpunk.AssemblyInfo.cs
+C:\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyberpunk.csproj.CoreCompileInputs.cache
+C:\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyberpunk.sourcelink.json
+C:\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyberpunk.dll
+C:\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\refint\AsciiCyberpunk.dll
+C:\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyberpunk.pdb
+C:\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyberpunk.genruntimeconfig.cache
+C:\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\ref\AsciiCyberpunk.dll
+C:\AsciiCyberpunk\AsciiCyberpunk\obj\Debug\net11.0\AsciiCyb.6C95D007.Up2Date

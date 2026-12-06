@@ -82,14 +82,14 @@ class Game
                     continue;
                 }
 
-                if (key == ConsoleKey.UpArrow)
+                if (key == ConsoleKey.M)
                 {
                     player.CycleGroundItems(-1, items.Count);
                     needsRedraw = true;
                     continue;
                 }
 
-                if (key == ConsoleKey.DownArrow)
+                if (key == ConsoleKey.N)
                 {
                     player.CycleGroundItems(1, items.Count);
                     needsRedraw = true;
@@ -106,7 +106,7 @@ class Game
                         if (map.RemoveObjectAt(playerX, playerY, selected))
                         {
                             player.AddToInventory(selected);
-                            AddMessage($"Picked up {selected.Name}.");
+                            AddMessage($"You picked up {selected.Name}.");
                         }
                     }
 
@@ -131,21 +131,21 @@ class Game
                 }
                 else
                 {
-                    AddMessage("Your inventory is empty.");
+                    AddMessage("You find nothing but dust in your pockets.");
                 }
 
                 needsRedraw = true;
                 continue;
             }
 
-            if (key == ConsoleKey.UpArrow)
+            if (key == ConsoleKey.M)
             {
                 player.CycleInventory(-1);
                 needsRedraw = true;
                 continue;
             }
 
-            if (key == ConsoleKey.DownArrow)
+            if (key == ConsoleKey.N)
             {
                 player.CycleInventory(1);
                 needsRedraw = true;
@@ -180,14 +180,14 @@ class Game
             var (dx, dy) = key switch
             {
                 ConsoleKey.NumPad7 => (-1, -1),
-                ConsoleKey.NumPad8 => (0, -1),
+                ConsoleKey.NumPad8 or ConsoleKey.UpArrow => (0, -1),
                 ConsoleKey.NumPad9 => (1, -1),
 
-                ConsoleKey.NumPad4 => (-1, 0),
-                ConsoleKey.NumPad6 => (1, 0),
+                ConsoleKey.NumPad4 or ConsoleKey.LeftArrow => (-1, 0),
+                ConsoleKey.NumPad6 or ConsoleKey.RightArrow => (1, 0),
 
                 ConsoleKey.NumPad1 => (-1, 1),
-                ConsoleKey.NumPad2 => (0, 1),
+                ConsoleKey.NumPad2 or ConsoleKey.DownArrow => (0, 1),
                 ConsoleKey.NumPad3 => (1, 1),
 
 
@@ -218,43 +218,58 @@ class Game
 
     bool TryEquipItem()
     {
-
-        if (player.inventory[player.SelectedInventoryIndex].Category != ObjectCategory.Item)
+        if (player.inventory.Count > 0)
         {
-            AddMessage("What do you think you're gonna do with this ?");
-            return true;
-        }
-        else if (player.equipedItems.Count == 2)
-        {
-            AddMessage("Your hands are full");
-            return true;
-        }
-        else
-        {
-            if (player.EquipItem())
+            if (player.inventory[player.SelectedInventoryIndex].Category != ObjectCategory.Item)
             {
-                AddMessage("You Equiped : " + player.inventory[player.SelectedInventoryIndex].Name);
+                AddMessage("What do you think you're gonna do with this ?");
+                return true;
+            }
+            else if (player.equipedItems.Count == 2)
+            {
+                AddMessage("Your hands are full.");
                 return true;
             }
             else
             {
-                AddMessage("You already have " + player.inventory[player.SelectedInventoryIndex].Name + " equipped");
-                return true;
+                if (player.EquipItem())
+                {
+                    AddMessage("You Equiped : " + player.inventory[player.SelectedInventoryIndex].Name + ".");
+                    return true;
+                }
+                else
+                {
+                    AddMessage("You already have " + player.inventory[player.SelectedInventoryIndex].Name + " equipped.");
+                    return true;
+                }
             }
+        }
+        else
+        {
+            AddMessage("You look at your empty hands and shrug.");
+            return true;
         }
     }
 
     bool TryUnequipItem()
     {
-        if (player.equipedItems.IndexOf(player.inventory[player.SelectedInventoryIndex]) == -1)
+        if (player.inventory.Count > 0)
         {
-            AddMessage("You dont have this equiped");
-            return true;
+            if (player.equipedItems.IndexOf(player.inventory[player.SelectedInventoryIndex]) == -1)
+            {
+                AddMessage("That's already in your bag.");
+                return true;
+            }
+            else
+            {
+                AddMessage("You stored : " + player.inventory[player.SelectedInventoryIndex].Name + ".");
+                player.UnequipItem();
+                return true;
+            }
         }
         else
         {
-            AddMessage("You Unequiped : " + player.inventory[player.SelectedInventoryIndex].Name);
-            player.UnequipItem();
+            AddMessage("You look at your empty hands and shrug.");
             return true;
         }
     }
@@ -292,7 +307,7 @@ class Game
 
         if (door == null)
         {
-            AddMessage("There's no door here");
+            AddMessage("There's no door here.");
             return true;
         }
 
@@ -303,7 +318,7 @@ class Game
             // Make sure the original doorway is available
             if (map.IsDoorwayOccupied(door.X, door.Y))
             {
-                AddMessage("Something seems to be blocking the door");
+                AddMessage("Something seems to be blocking the door.");
                 return true;
             }
 
@@ -334,13 +349,13 @@ class Game
         // Make sure the destination is available
         if (!map.IsWalkable(targetX, targetY))
         {
-            AddMessage("Something seems to be blocking the door");
+            AddMessage("Something seems to be blocking the door.");
             return true;
         }
 
         if (map.TileHasObjects(targetX, targetY))
         {
-            AddMessage("Something seems to be blocking the door");
+            AddMessage("Something seems to be blocking the door.");
             return true;
         }
 
@@ -363,7 +378,7 @@ class Game
                 AddMessage("You unlock and open the door.");
                 return true;
             }
-            else if(go is Key k && k.KeyType != door.keyType)
+            else if (go is Key k && k.KeyType != door.keyType)
             {
                 hasCorrectKey = true;
             }
@@ -371,8 +386,8 @@ class Game
 
         // No matching key found
         AddMessage(hasCorrectKey
-    ? "The reader doesn't recognize this keycard"
-    : "You don't have a keycard");
+    ? "The reader doesn't recognize this keycard."
+    : "You don't have a keycard in your hand.");
         return true;
     }
 

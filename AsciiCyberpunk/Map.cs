@@ -47,7 +47,7 @@ class Map
     const double RememberedBrightness = 0.35;    // how bright a remembered tile is drawn (0 = invisible, 1 = normal)
     const double LitRoomChance = 0.5;   // chance that a building is lit (otherwise only adjacent tiles are visible)
     const int DarkSightRadius = 2;      // how far the player sees in the dark, in tiles
-    const bool DebugRevealMap = false;   // DEBUG: true = the whole map is remembered from the start
+    const bool DebugRevealMap = true;   // DEBUG: true = the whole map is remembered from the start
 
     // ── City tuning: play with these numbers ──
     const double ShareWallChance = 0.5;   // chance, per side, that the next room shares this room's wall (otherwise a 1-tile alley is left)
@@ -1522,6 +1522,7 @@ class Map
         AppendColor(38, 0x808080);
         WritePanelLine(17, "INVENTORY");
         WritePanelLine(18, "UP/DOWN: Cycle   O: Drop");
+        WritePanelLine(19, "E: Equip   U: Unequip");
 
         int visibleItems = 5;
         int inventoryCount = player.inventory.Count;
@@ -1540,7 +1541,7 @@ class Map
 
             if (itemIndex >= inventoryCount)
             {
-                WritePanelLine(19 + i, "");
+                WritePanelLine(20 + i, "");
                 continue;
             }
 
@@ -1576,7 +1577,7 @@ class Map
                 itemName += $" x{item.StackCount}";
             }
 
-            WritePanelLine(19 + i, marker + itemName);
+            WritePanelLine(20 + i, marker + itemName);
         }
 
         frame.Append(Esc).Append("0m");

@@ -26,13 +26,13 @@ class Player
 
     public bool EquipItem()
     {
-            int itemIndex = equipedItems.IndexOf(inventory[SelectedInventoryIndex]);
-            if (itemIndex == -1)
-            {
-                equipedItems.Add(inventory[SelectedInventoryIndex]);
-                return true;
-            }
-            else{return false;}
+        int itemIndex = equipedItems.IndexOf(inventory[SelectedInventoryIndex]);
+        if (itemIndex == -1)
+        {
+            equipedItems.Add(inventory[SelectedInventoryIndex]);
+            return true;
+        }
+        else { return false; }
     }
 
     public void UnequipItem()
@@ -98,8 +98,15 @@ class Player
             return null;
 
         GameObject item = inventory[SelectedInventoryIndex];
+        
+        int itemIndex = equipedItems.IndexOf(inventory[SelectedInventoryIndex]);
+        if (itemIndex != -1)
+        {
+            equipedItems.RemoveAt(itemIndex);
+        }
 
         inventory.RemoveAt(SelectedInventoryIndex);
+
 
         // Keep the selected index within the inventory bounds.
         if (SelectedInventoryIndex >= inventory.Count)
