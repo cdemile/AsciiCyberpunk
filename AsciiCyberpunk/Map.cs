@@ -26,7 +26,9 @@ partial class Map
     int lastWindowW, lastWindowH;
 
     // The wall tiles of every building (one list per building), used to give each one a door
-    readonly List<List<(int X, int Y)>> buildings = new();
+    readonly List<List<(int X, int Y)>> rooms = new();
+    // Tracks every door and its current position on the map.
+    readonly Dictionary<Door, (int X, int Y)> doorPositions = new();
 
     // Where the player starts (set by the generation)
     public int SpawnX { get; private set; } = 1;
@@ -144,6 +146,9 @@ partial class Map
             LoadLayout(layout);
             GenerateShades(new Random(1));   // fixed seed: the same brightness stains every run
         }
+
+        // Record all doors created during map generation.
+        IndexDoors();
 
         GenerateGlow();
         MarkGlowLit();

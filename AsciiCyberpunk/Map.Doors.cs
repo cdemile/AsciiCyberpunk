@@ -33,31 +33,45 @@ partial class Map
         return best;
     }
 
-    public Door? GetNearbyDoor(int playerX, int playerY)
+    void IndexDoors()
     {
+        doorPositions.Clear();
+
         for (int y = 0; y < Height; y++)
         {
             for (int x = 0; x < Width; x++)
             {
                 foreach (GameObject obj in tiles[y, x].Objects)
                 {
-                    if (obj is not Door door)
-                        continue;
-
-                    // Distance from the original doorway
-                    int doorwayDistance =
-                        Math.Abs(playerX - door.X) +
-                        Math.Abs(playerY - door.Y);
-
-                    // Distance from the door's current position
-                    int doorDistance =
-                        Math.Abs(playerX - x) +
-                        Math.Abs(playerY - y);
-
-                    if (doorwayDistance == 1 || doorDistance == 1)
-                        return door;
+                    if (obj is Door door)
+                    {
+                        doorPositions[door] = (x, y);
+                    }
                 }
             }
+        }
+    }
+
+    public Door? GetNearbyDoor(int playerX, int playerY)
+    {
+        foreach (var entry in doorPositions)
+        {
+            Door door = entry.Key;
+            int doorX = entry.Value.X;
+            int doorY = entry.Value.Y;
+
+            // Distance from the original doorway
+            int doorwayDistance =
+                Math.Abs(playerX - door.X) +
+                Math.Abs(playerY - door.Y);
+
+            // Distance from the door's current position
+            int doorDistance =
+                Math.Abs(playerX - doorX) +
+                Math.Abs(playerY - doorY);
+
+            if (doorwayDistance == 1 || doorDistance == 1)
+                return door;
         }
 
         return null;
@@ -76,33 +90,24 @@ partial class Map
         if (!InBounds(targetX, targetY))
             return;
 
-        // Find the door's current position
-        int oldX = -1;
-        int oldY = -1;
-
-        for (int y = 0; y < Height; y++)
-        {
-            for (int x = 0; x < Width; x++)
-            {
-                if (tiles[y, x].Objects.Remove(door))
-                {
-                    oldX = x;
-                    oldY = y;
-                    break;
-                }
-            }
-
-            if (oldX != -1)
-                break;
-        }
-
-        if (oldX == -1)
+        // Find the door's current position.
+        if (!doorPositions.TryGetValue(door, out var oldPosition))
             return;
 
-        // Move the door to its new tile
+        int oldX = oldPosition.X;
+        int oldY = oldPosition.Y;
+
+        // Remove the door from its old tile.
+        if (!tiles[oldY, oldX].Objects.Remove(door))
+            return;
+
+        // Move the door to its new tile.
         tiles[targetY, targetX].Objects.Add(door);
 
-        // Refresh both positions in the rendering cache
+        // Update its recorded position.
+        doorPositions[door] = (targetX, targetY);
+
+        // Refresh both positions in the rendering cache.
         BakeCell(oldX, oldY);
         BakeCell(targetX, targetY);
     }

@@ -39,6 +39,8 @@ partial class Map
 
         if (!tiles[y, x].Objects.Remove(obj))
             return false;
+        if (obj is Door door)
+            doorPositions.Remove(door);
 
         BakeCell(x, y);
         return true;
@@ -67,6 +69,11 @@ partial class Map
         if (obj.StackCount > 0)
         {
             tile.Objects.Add(obj);
+
+            if (obj is Door door)
+            {
+                doorPositions[door] = (x, y);
+            }
         }
 
         BakeCell(x, y);

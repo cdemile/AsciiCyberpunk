@@ -153,7 +153,7 @@ partial class Map
             ConnectPrefab(prefab.Value.X + prefab.Value.Rows[0].Length / 2,
                           prefab.Value.Y + prefab.Value.Rows.Length);
 
-        buildings.Clear();
+        rooms.Clear();
         PackRooms(rng, MinLot, false);     // main pass: normal rooms, some separated by alleys
         PackRooms(rng, SmallLot, true);    // second pass: small rooms in the leftover gaps
 
@@ -525,7 +525,7 @@ partial class Map
                 if (isWall) walls.Add((worldX, worldY));
             }
 
-        buildings.Add(walls);
+        rooms.Add(walls);
     }
 
     // The rectangles to cut out of a (w x h) lot to give its building a shape (empty = plain rectangle).
@@ -602,7 +602,7 @@ partial class Map
         // Open ground outside that the player can really get to (not an enclosed courtyard)
         bool IsReachableHall(int x, int y) => IsHall(x, y) && reachable[y, x];
 
-        foreach (var walls in buildings)
+        foreach (var walls in rooms)
         {
             var candidates = new List<(int X, int Y)>();
             foreach (var (x, y) in walls)
