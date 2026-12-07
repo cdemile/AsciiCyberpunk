@@ -122,11 +122,21 @@ class Game
             // ─────────────── FIRE ───────────────
             if (key == ConsoleKey.F && !player.IsFiring)
             {
-                bool rangedWeaponEquipped = player.equipedItems.Any(go => go is RangedWeapon);
-                if (rangedWeaponEquipped == true)
+                RangedWeapon? weapon = player.equipedItems
+                    .OfType<RangedWeapon>()
+                    .FirstOrDefault(w => w.CanShoot);
+
+                if (weapon != null)
                 {
-                    player.BeginFiring();
-                    AddMessage("Choose a direction to fire in.");
+                    if (weapon.CurrentAmmo > 0)
+                    {
+                        player.BeginFiring();
+                        AddMessage("Choose a direction to fire in.");
+                    }
+                    else
+                    {
+                        AddMessage("You hear a click.");
+                    }
                 }
                 else
                 {
@@ -139,7 +149,6 @@ class Game
 
             if (player.IsFiring)
             {
-
                 if (key == ConsoleKey.Escape || key == ConsoleKey.F)
                 {
                     player.EndFiring();
@@ -150,57 +159,171 @@ class Game
 
                 var (fx, fy) = GetDirection(key);
 
-
                 if (fx == 0 && fy == 0)
                     continue;
+
+                RangedWeapon? weapon = player.equipedItems
+    .OfType<RangedWeapon>()
+    .FirstOrDefault(w => w.CanShoot);
+
+                if (weapon == null)
+                {
+                    player.EndFiring();
+                    continue;
+                }
+
+                // Check ammunition
+                if (weapon.CurrentAmmo <= 0)
+                {
+                    AddMessage("Click! Your weapon is empty.");
+                    player.EndFiring();
+                    needsRedraw = true;
+                    continue;
+                }
+
+                // Consume one round
+                weapon.CurrentAmmo--;
 
                 int currentX = playerX;
                 int currentY = playerY;
 
-                bool currentTileSolid = false;
+                bool hitSomething = false;
+                bool wentOutOfBounds = false;
 
-                while (!currentTileSolid)
+                // Trace the shot, up to the weapon's maximum range
+                for (int i = 0; i < weapon.Range; i++)
                 {
                     currentX += fx;
                     currentY += fy;
 
                     if (!map.InBounds(currentX, currentY))
+                    {
+                        wentOutOfBounds = true;
                         break;
+                    }
 
-                    currentTileSolid = !map.IsWalkable(currentX, currentY);
+                    if (!map.IsWalkable(currentX, currentY))
+                    {
+                        hitSomething = true;
+                        break;
+                    }
                 }
 
-                if (!map.InBounds(currentX, currentY))
-                {
-                    AddMessage("Your shot disappears into the distance.");
-                }
-                else
+                if (hitSomething)
                 {
                     List<GameObject> objects = map.GetAllObjectsAt(currentX, currentY);
 
-                    if (objects.Count == 0)
+                    GameObject? target = objects.FirstOrDefault(
+                        go => go.Category == ObjectCategory.Enemy
+                    );
+
+                    if (target != null)
+                    {
+                        AddMessage("You hit the " + target.Name + ".");
+
+                        // Later: apply weapon.RangedDamage to the enemy.
+                    }
+                    else if (objects.Count == 0)
                     {
                         AddMessage("You hit the wall.");
                     }
                     else
                     {
-                        GameObject? target = objects.FirstOrDefault(
-                            go => go.Category == ObjectCategory.Enemy
-                        );
+                        AddMessage("Your shot hits an obstacle.");
+                    }
+                }
+                else if (wentOutOfBounds)
+                {
+                    AddMessage("Your shot disappears into the distance.");
+                }
+                else
+                {
+                    AddMessage("Your shot falls short.");
+                }
 
-                        if (target != null)
-                        {
-                            AddMessage("You hit the " + target.Name + ".");
-                        }
-                        else
-                        {
-                            AddMessage("Your shot hits an obstacle.");
-                        }
+                player.EndFiring();
+                needsRedraw = true;
+                continue;
+            }
+
+            // ─────────────── MELEE ───────────────
+            if (key == ConsoleKey.A && !player.IsAttacking)
+            {
+                Weapon? weapon = player.equipedItems
+                    .OfType<Weapon>()
+                    .FirstOrDefault(w => w.CanMeleeAttack);
+
+                if (weapon != null)
+                {
+                    player.BeginAttacking();
+                    AddMessage("Choose a direction to hit in.");
+                }
+                else
+                {
+                    AddMessage("You're not holding a weapon capable of melee attacks.");
+                }
+
+                needsRedraw = true;
+                continue;
+            }
+
+            if (player.IsAttacking)
+            {
+                if (key == ConsoleKey.Escape || key == ConsoleKey.A)
+                {
+                    player.EndAttack();
+                    AddMessage("Cancelled attack.");
+                    needsRedraw = true;
+                    continue;
+                }
+
+                var (fx, fy) = GetDirection(key);
+
+                if (fx == 0 && fy == 0)
+                    continue;
+
+                Weapon? weapon = player.equipedItems
+                    .OfType<Weapon>()
+                    .FirstOrDefault(w => w.CanMeleeAttack);
+
+                if (weapon == null)
+                {
+                    player.EndAttack();
+                    continue;
+                }
+
+                int targetX = playerX + fx;
+                int targetY = playerY + fy;
+
+                if (!map.InBounds(targetX, targetY))
+                {
+                    AddMessage("You swing into the air.");
+                }
+                else
+                {
+                    List<GameObject> objects = map.GetAllObjectsAt(targetX, targetY);
+
+                    GameObject? target = objects.FirstOrDefault(
+                        go => go.Category == ObjectCategory.Enemy
+                    );
+
+                    if (target != null)
+                    {
+                        AddMessage("You hit the " + target.Name + ".");
+
+                        // Later: apply weapon.MeleeDamage to the enemy.
+                    }
+                    else if (!map.IsWalkable(targetX, targetY))
+                    {
+                        AddMessage("You strike the wall.");
+                    }
+                    else
+                    {
+                        AddMessage("You swing at empty space.");
                     }
                 }
 
-
-                player.EndFiring();
+                player.EndAttack();
                 needsRedraw = true;
                 continue;
             }

@@ -66,44 +66,45 @@ partial class Map
             ? tile.Objects.Where(obj => obj.CanPickup).ToList()
             : tile.Objects;
 
-        for (int i = 0; i < 5; i++)
+        int visibleObjects = 5;
+        int selectedIndex = player.SelectedGroundItemIndex;
+
+        for (int i = 0; i < visibleObjects; i++)
         {
-            if (i < displayedObjects.Count)
-            {
-                bool selected = player.IsPickingUp &&
-                    i == player.SelectedGroundItemIndex;
-
-                frame.Append(Esc).Append("0m");
-
-                if (selected)
-                    AppendColor(38, 0xD6B45C);
-                else
-                    AppendColor(38, 0xA0A0A0);
-
-                string marker = selected ? "> " : "- ";
-
-                GameObject item = displayedObjects[i];
-
-                string itemName = item.Name;
-
-                if (item.StackCount > 1)
-                {
-                    itemName += $" x{item.StackCount}";
-                }
-
-                WritePanelLine(
-                    5 + i,
-                    marker + itemName
-                );
-            }
-            else
+            if (i >= displayedObjects.Count)
             {
                 WritePanelLine(5 + i, "");
+                continue;
             }
+
+            int objectIndex = (selectedIndex + i) % displayedObjects.Count;
+
+            bool selected = player.IsPickingUp && i == 0;
+
+            frame.Append(Esc).Append("0m");
+
+            if (selected)
+                AppendColor(38, 0xD6B45C);
+            else
+                AppendColor(38, 0xA0A0A0);
+
+            string marker = selected ? "> " : "- ";
+
+            GameObject item = displayedObjects[objectIndex];
+
+            string itemName = item.Name;
+
+            if (item.StackCount > 1)
+                itemName += $" x{item.StackCount}";
+
+            WritePanelLine(5 + i, marker + itemName);
         }
 
-        WritePanelLine(10, displayedObjects.Count > 5
-            ? $"+ {displayedObjects.Count - 5} more"
+        frame.Append(Esc).Append("0m");
+        AppendColor(38, 0xA0A0A0);
+
+        WritePanelLine(10, displayedObjects.Count > visibleObjects
+            ? $"+ {displayedObjects.Count - visibleObjects} other items"
             : "");
 
         // ─────────────── DOOR INTERACTION ───────────────
@@ -127,6 +128,37 @@ partial class Map
             WritePanelLine(12, "");
         }
 
+        // ─────────────── AMMUNITION ───────────────
+
+        RangedWeapon? rangedWeapon = player.equipedItems
+            .OfType<RangedWeapon>()
+            .FirstOrDefault();
+
+        if (rangedWeapon != null)
+        {
+            frame.Append(Esc).Append("0m");
+            AppendColor(38, 0x808080);
+
+            WritePanelLine(12, rangedWeapon.Name + "Magazine");
+
+            frame.Append(Esc).Append("0m");
+
+            if (rangedWeapon.CurrentAmmo == 0)
+                AppendColor(38, 0xBE3737);
+            else
+                AppendColor(38, 0xA0A0A0);
+
+            WritePanelLine(
+                13,
+                $"{rangedWeapon.CurrentAmmo} / {rangedWeapon.MagazineSize}"
+            );
+        }
+        else
+        {
+            WritePanelLine(12, "");
+            WritePanelLine(13, "");
+        }
+
         // ─────────────── LAST MESSAGE ───────────────
 
         if (lastMessage != null)
@@ -147,59 +179,57 @@ partial class Map
 
         int visibleItems = 5;
         int inventoryCount = player.inventory.Count;
-        int selectedIndex = player.SelectedInventoryIndex;
+        int selectedInventoryIndex = player.SelectedInventoryIndex;
         List<GameObject> equipedItems = player.equipedItems;
 
-        // Determine which 5 items to display
-        int startIndex = Math.Max(0, selectedIndex - 2);
-
-        if (startIndex + visibleItems > inventoryCount)
-            startIndex = Math.Max(0, inventoryCount - visibleItems);
-
-        for (int i = 0; i < visibleItems; i++)
+        if (inventoryCount > 0)
         {
-            int itemIndex = startIndex + i;
-
-            if (itemIndex >= inventoryCount)
+            for (int i = 0; i < visibleItems; i++)
             {
-                WritePanelLine(20 + i, "");
-                continue;
+                if (i >= inventoryCount)
+                {
+                    WritePanelLine(20 + i, "");
+                    continue;
+                }
+
+                int itemIndex = (selectedInventoryIndex + i) % inventoryCount;
+
+                GameObject item = player.inventory[itemIndex];
+
+                bool selected = itemIndex == selectedInventoryIndex;
+                bool equiped = equipedItems.Contains(item);
+
+                frame.Append(Esc).Append("0m");
+
+                if (equiped)
+                    AppendColor(38, 0xBE3737);
+                else if (selected)
+                    AppendColor(38, 0xD6B45C);
+                else
+                    AppendColor(38, 0xA0A0A0);
+
+                string marker = selected ? "> " : "  ";
+
+                string itemName = item.Name;
+
+                if (item.StackCount > 1)
+                    itemName += $" x{item.StackCount}";
+
+                WritePanelLine(20 + i, marker + itemName);
             }
-
-            GameObject item = player.inventory[itemIndex];
-
-            bool selected = itemIndex == selectedIndex;
-            bool equiped = false;
-
-            if (equipedItems.IndexOf(item) != -1)
-            {
-                equiped = true;
-            }
-            else
-            {
-                equiped = false;
-            }
-
-            frame.Append(Esc).Append("0m");
-
-            if (equiped)
-                AppendColor(38, 0xBE3737);
-            else if (selected)
-                AppendColor(38, 0xD6B45C);
-            else
-                AppendColor(38, 0xA0A0A0);
-
-            string marker = selected ? "> " : "  ";
-
-            string itemName = item.Name;
-
-            if (item.StackCount > 1)
-            {
-                itemName += $" x{item.StackCount}";
-            }
-
-            WritePanelLine(20 + i, marker + itemName);
         }
+        else
+        {
+            for (int i = 0; i < visibleItems; i++)
+                WritePanelLine(20 + i, "");
+        }
+
+        frame.Append(Esc).Append("0m");
+        AppendColor(38, 0xA0A0A0);
+
+        WritePanelLine(25, inventoryCount > visibleItems
+            ? $"+ {inventoryCount - visibleItems} other items"
+            : "");
 
         frame.Append(Esc).Append("0m");
 

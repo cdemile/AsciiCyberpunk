@@ -125,8 +125,21 @@ abstract class Enemy : GameObject
 
 abstract class Weapon : GameObject
 {
-    protected Weapon(string name, char glyph, Rgb color)
-    : base(name, ObjectCategory.Item, glyph, color) { }
+    public int MeleeDamage { get; }
+
+    public bool CanMeleeAttack => MeleeDamage > 0;
+
+    public virtual bool CanShoot => false;
+
+    protected Weapon(
+        string name,
+        char glyph,
+        Rgb color,
+        int meleeDamage = 0)
+        : base(name, ObjectCategory.Item, glyph, color)
+    {
+        MeleeDamage = meleeDamage;
+    }
 }
 
 abstract class RangedWeapon : Weapon
@@ -137,6 +150,10 @@ abstract class RangedWeapon : Weapon
     public int CurrentAmmo { get; set; }
     public AmmoType AmmoType { get; }
 
+    public override bool CanShoot => true;
+
+    public int RangedDamage => AmmoType.GetDamage();
+
     protected RangedWeapon(
         string name,
         char glyph,
@@ -144,8 +161,9 @@ abstract class RangedWeapon : Weapon
         int range,
         int reloadSpeed,
         int magazineSize,
-        AmmoType ammoType)
-        : base(name, glyph, color)
+        AmmoType ammoType,
+        int meleeDamage = 0)
+        : base(name, glyph, color, meleeDamage)
     {
         Range = range;
         ReloadSpeed = reloadSpeed;
@@ -153,8 +171,6 @@ abstract class RangedWeapon : Weapon
         AmmoType = ammoType;
         CurrentAmmo = magazineSize;
     }
-
-    public int Damage => AmmoType.GetDamage();
 }
 
 class Malorian : RangedWeapon
@@ -167,11 +183,11 @@ class Malorian : RangedWeapon
             10,
             1,
             6,
-            AmmoType.Heavy)
+            AmmoType.Heavy,
+            meleeDamage: 3)
     {
     }
 }
-
 class NetRunner : Enemy
 {
     public NetRunner()
@@ -180,7 +196,7 @@ class NetRunner : Enemy
             'N',
             new Rgb(245, 75, 40),
             true)
-    {}
+    { }
 }
 
 class SecurityGuard : Enemy

@@ -46,6 +46,7 @@ class Player
 
     public bool IsPickingUp { get; private set; } = false;
     public bool IsFiring { get; private set; } = false;
+    public bool IsAttacking { get; private set; } = false;
 
     public int SelectedGroundItemIndex { get; private set; } = 0;
 
@@ -58,6 +59,11 @@ class Player
     public void BeginFiring()
     {
         IsFiring = true;
+
+    }
+    public void BeginAttacking()
+    {
+        IsAttacking = true;
 
     }
 
@@ -84,6 +90,10 @@ class Player
     public void EndFiring()
     {
         IsFiring = false;
+    }
+    public void EndAttack()
+    {
+        IsAttacking = false;
     }
 
     public void AddToInventory(GameObject item)
