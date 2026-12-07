@@ -45,6 +45,7 @@ class Player
     }
 
     public bool IsPickingUp { get; private set; } = false;
+    public bool IsFiring { get; private set; } = false;
 
     public int SelectedGroundItemIndex { get; private set; } = 0;
 
@@ -52,6 +53,12 @@ class Player
     {
         IsPickingUp = true;
         SelectedGroundItemIndex = 0;
+    }
+
+    public void BeginFiring()
+    {
+        IsFiring = true;
+
     }
 
     public void CycleGroundItems(int direction, int itemCount)
@@ -72,6 +79,11 @@ class Player
     {
         IsPickingUp = false;
         SelectedGroundItemIndex = 0;
+    }
+
+    public void EndFiring()
+    {
+        IsFiring = false;
     }
 
     public void AddToInventory(GameObject item)
@@ -98,7 +110,7 @@ class Player
             return null;
 
         GameObject item = inventory[SelectedInventoryIndex];
-        
+
         int itemIndex = equipedItems.IndexOf(inventory[SelectedInventoryIndex]);
         if (itemIndex != -1)
         {

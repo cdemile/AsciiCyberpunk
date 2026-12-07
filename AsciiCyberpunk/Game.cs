@@ -119,6 +119,93 @@ class Game
                 continue;
             }
 
+            // ─────────────── FIRE ───────────────
+            if (key == ConsoleKey.F && !player.IsFiring)
+            {
+                bool rangedWeaponEquipped = false;
+                foreach (GameObject go in player.equipedItems)
+                {
+                    if (go is RangedWeapon)
+                    {
+                        rangedWeaponEquipped = true;
+                        continue;
+                    }
+                }
+                if (rangedWeaponEquipped == true)
+                {
+                    player.BeginFiring();
+                    AddMessage("Choose a direction to fire in.");
+                }
+                else
+                {
+                    AddMessage("You're not holding a ranged weapon.");
+                }
+
+                needsRedraw = true;
+                continue;
+            }
+
+            if (player.IsFiring)
+            {
+
+                if (key == ConsoleKey.Escape || key == ConsoleKey.F)
+                {
+                    player.EndFiring();
+                    AddMessage("Cancelled firing.");
+                    needsRedraw = true;
+                    continue;
+                }
+
+                var (fx, fy) = key switch
+                {
+                    ConsoleKey.NumPad7 => (-1, -1),
+                    ConsoleKey.NumPad8 or ConsoleKey.UpArrow => (0, -1),
+                    ConsoleKey.NumPad9 => (1, -1),
+
+                    ConsoleKey.NumPad4 or ConsoleKey.LeftArrow => (-1, 0),
+                    ConsoleKey.NumPad6 or ConsoleKey.RightArrow => (1, 0),
+
+                    ConsoleKey.NumPad1 => (-1, 1),
+                    ConsoleKey.NumPad2 or ConsoleKey.DownArrow => (0, 1),
+                    ConsoleKey.NumPad3 => (1, 1),
+
+                    _ => (0, 0)
+                };
+
+                
+                bool currentTileSolid = false;
+                int currentX = playerX;
+                int currentY = playerY;
+                while (!currentTileSolid)
+                {
+                    currentX += fx;
+                    currentY += fy;
+                    currentTileSolid = map.IsWalkable(currentX, currentY);
+                }
+
+                if (!map.TileHasObjects(currentX, currentY))
+                {
+                    AddMessage("You hit the wall.");
+                }
+                else
+                {
+                    List<GameObject> objects = map.GetAllObjectsAt(currentX,currentY);
+
+                    foreach (GameObject go in objects)
+                    {
+                        if (go.Category == ObjectCategory.Enemy)
+                        {
+                            
+                        }
+                    }
+                }
+
+
+                player.EndFiring();
+                needsRedraw = true;
+                continue;
+            }
+
             // ─────────────── DROP ITEM ───────────────
             if (key == ConsoleKey.O)
             {

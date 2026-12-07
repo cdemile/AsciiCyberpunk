@@ -32,13 +32,7 @@ readonly record struct Rgb(byte R, byte G, byte B)
 // amber window (255, 170, 40), asphalt (35, 35, 45), deep water (10, 40, 90), purple wall (60, 40, 110).
 static class Palette
 {
-    // Nature
-    public static readonly Rgb Grass = new(145, 170, 90);
-    public static readonly Rgb Tree = new(135, 110, 46);
-    public static readonly Rgb Water = new(25, 55, 105);
-    public static readonly Rgb Ground = new(165, 125, 105);     // bare ground
 
-    // City
     public static readonly Rgb Road = new(35, 35, 45);
     public static readonly Rgb Sidewalk = new(75, 75, 65);
     public static readonly Rgb Wall = new(120, 115, 100);
@@ -52,6 +46,8 @@ static class Palette
     public static readonly Rgb Window = new(255, 190, 70);      // lit window
     public static readonly Rgb Vent = new(75, 70, 65);
     public static readonly Rgb Elevator = new(35, 20, 120);
+    public static readonly Rgb NetRunningChair = new(190, 35, 135);
+
 
     // Other
     public static readonly Rgb Player = new(242, 242, 242);
@@ -97,6 +93,7 @@ enum TileType : byte
     HallFloor,
     Wall,
     Counter,
+    NetRunningChair,
     Floor,      // inside a room
     Door,
     LockedDoor,
@@ -139,11 +136,11 @@ static class TileInfo
 
     public static TileStyle Look(TileType tile) => tile switch
     {
-        TileType.Empty => new TileStyle(' ', Palette.Ground, Variation: 5),
 
         TileType.HallFloor => new TileStyle('.', Palette.Road, Variation: 3),
         TileType.Wall => new TileStyle('#', Palette.Wall, Variation: 5),
         TileType.Counter => new TileStyle('#', Palette.Wall),
+        TileType.NetRunningChair => new TileStyle('[', Palette.NetRunningChair),
         TileType.Floor => new TileStyle('.', Palette.Floor, Variation: 3),
         TileType.Door => new TileStyle('+', Palette.Door),
         TileType.LockedDoor => new TileStyle('+', Palette.LockedDoor),
@@ -163,7 +160,7 @@ static class TileInfo
 
     // Solid tiles block the player
     public static bool IsSolid(TileType tile) =>
-        tile is TileType.Wall or TileType.Window /*or (Tile.LockedDoor && Player.hasKey == true)*/ or TileType.Counter || IsLightSource(tile);
+        tile is TileType.Wall or TileType.Window or TileType.Counter || IsLightSource(tile);
 
     public static bool IsSolid(Tile tile) =>
     IsSolid(tile.Type) || tile.Objects.Any(obj => obj.IsSolid);

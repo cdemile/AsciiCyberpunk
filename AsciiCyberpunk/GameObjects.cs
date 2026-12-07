@@ -9,6 +9,7 @@ enum ObjectCategory : byte
     Item = 3,
     Key = 4,
     QuestObject = 5,
+    Enemy = 6,
 }
 
 abstract class GameObject
@@ -17,7 +18,7 @@ abstract class GameObject
     public ObjectCategory Category { get; }
     public char Glyph { get; }
     public Rgb Color { get; }
-    public virtual bool IsSolid { get; }
+    public virtual bool IsSolid { get; set; }
     public virtual bool CanPickup => true;
 
     public int StackCount { get; private set; } = 1;
@@ -107,27 +108,25 @@ class Ammunition : GameObject
         : base(
             ammoType + " Ammunition",
             ObjectCategory.Ammo,
-            '=',
-            new Rgb(180, 180, 100),
+            '"',
+            new Rgb(195, 180, 90),
             stackCount: quantity)
     {
         AmmoType = ammoType;
     }
 }
 
+abstract class Enemy : GameObject
+{
+    protected Enemy(string name, char glyph, Rgb color, bool isSolid)
+        : base(name, ObjectCategory.Enemy, glyph, color, isSolid) { }
+}
+
+
 abstract class Weapon : GameObject
 {
-    protected Weapon(
-        string name,
-        char glyph,
-        Rgb color)
-        : base(
-            name,
-            ObjectCategory.Item,
-            glyph,
-            color)
-    {
-    }
+    protected Weapon(string name, char glyph, Rgb color)
+    : base(name, ObjectCategory.Item, glyph, color) { }
 }
 
 abstract class RangedWeapon : Weapon
@@ -171,6 +170,17 @@ class Malorian : RangedWeapon
             AmmoType.Heavy)
     {
     }
+}
+
+class NetRunner : Enemy
+{
+    public NetRunner()
+        : base(
+            "NetRunner",
+            '&',
+            new Rgb(245, 75, 40),
+            true)
+    {}
 }
 
 class Scrap : GameObject

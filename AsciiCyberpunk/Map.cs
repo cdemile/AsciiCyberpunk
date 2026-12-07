@@ -47,7 +47,7 @@ class Map
     const double RememberedBrightness = 0.35;    // how bright a remembered tile is drawn (0 = invisible, 1 = normal)
     const double LitRoomChance = 0.5;   // chance that a building is lit (otherwise only adjacent tiles are visible)
     const int DarkSightRadius = 2;      // how far the player sees in the dark, in tiles
-    const bool DebugRevealMap = true;   // DEBUG: true = the whole map is remembered from the start
+    const bool DebugRevealMap = false;   // DEBUG: true = the whole map is remembered from the start
 
     // ── City tuning: play with these numbers ──
     const double ShareWallChance = 0.5;   // chance, per side, that the next room shares this room's wall (otherwise a 1-tile alley is left)
@@ -154,14 +154,17 @@ class Map
         tiles[16, 25].Objects.Add(new Ammunition(AmmoType.Heavy, 15));
 
         tiles[18, 25].Objects.Add(new Ammunition(AmmoType.Heavy, 10));
-        tiles[18, 25].Objects.Add(new Ammunition(AmmoType.Shells, 3));
+        tiles[18, 25].Objects.Add(new Malorian());
 
         tiles[18, 27].Objects.Add(new Key(KeyTypes.Elevator));
+
+        tiles[19, 70].Objects.Add(new NetRunner());
 
         // Refresh affected cells
         BakeCell(25, 16);
         BakeCell(25, 18);
         BakeCell(27, 18);
+        BakeCell(70, 19);
     }
 
 
@@ -182,6 +185,7 @@ class Map
                 {
                     '#' => new Tile(TileType.Wall),
                     'C' => new Tile(TileType.Counter),
+                    '[' => new Tile(TileType.NetRunningChair),
                     'W' => new Tile(TileType.Window),
                     'E' => new Tile(TileType.Elevator),
                     'V' => new Tile(TileType.Vent),
@@ -228,6 +232,7 @@ class Map
     {
         '#' => new Tile(TileType.Wall),
         'C' => new Tile(TileType.Counter),
+        '[' => new Tile(TileType.NetRunningChair),
         'W' => new Tile(TileType.Window),
         'E' => new Tile(TileType.Elevator),
         'V' => new Tile(TileType.Vent),
@@ -1606,6 +1611,14 @@ class Map
         return tiles[y, x].Objects
             .Where(obj => obj.CanPickup)
             .ToList();
+    }
+
+    public List<GameObject> GetAllObjectsAt(int x, int y)
+    {
+        if (!InBounds(x, y))
+            return new List<GameObject>();
+
+        return tiles[y, x].Objects;
     }
 
     public bool RemoveObjectAt(int x, int y, GameObject obj)
