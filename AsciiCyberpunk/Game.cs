@@ -122,15 +122,7 @@ class Game
             // ─────────────── FIRE ───────────────
             if (key == ConsoleKey.F && !player.IsFiring)
             {
-                bool rangedWeaponEquipped = false;
-                foreach (GameObject go in player.equipedItems)
-                {
-                    if (go is RangedWeapon)
-                    {
-                        rangedWeaponEquipped = true;
-                        continue;
-                    }
-                }
+                bool rangedWeaponEquipped = player.equipedItems.Any(go => go is RangedWeapon);
                 if (rangedWeaponEquipped == true)
                 {
                     player.BeginFiring();
@@ -156,21 +148,7 @@ class Game
                     continue;
                 }
 
-                var (fx, fy) = key switch
-                {
-                    ConsoleKey.NumPad7 => (-1, -1),
-                    ConsoleKey.NumPad8 => (0, -1),
-                    ConsoleKey.NumPad9 => (1, -1),
-
-                    ConsoleKey.NumPad4 => (-1, 0),
-                    ConsoleKey.NumPad6 => (1, 0),
-
-                    ConsoleKey.NumPad1 => (-1, 1),
-                    ConsoleKey.NumPad2 => (0, 1),
-                    ConsoleKey.NumPad3 => (1, 1),
-
-                    _ => (0, 0)
-                };
+                var (fx, fy) = GetDirection(key);
 
 
                 if (fx == 0 && fy == 0)
@@ -285,22 +263,7 @@ class Game
             }
 
             // Chaque touche donne un déplacement (dx, dy)
-            var (dx, dy) = key switch
-            {
-                ConsoleKey.NumPad7 => (-1, -1),
-                ConsoleKey.NumPad8 => (0, -1),
-                ConsoleKey.NumPad9 => (1, -1),
-
-                ConsoleKey.NumPad4 => (-1, 0),
-                ConsoleKey.NumPad6 => (1, 0),
-
-                ConsoleKey.NumPad1 => (-1, 1),
-                ConsoleKey.NumPad2 => (0, 1),
-                ConsoleKey.NumPad3 => (1, 1),
-
-
-                _ => (0, 0)
-            };
+            var (dx, dy) = GetDirection(key);
 
             // Redraw if the player moved, or if the window was resized in the meantime
             needsRedraw = TryMove(dx, dy) || map.WindowResized;
@@ -476,7 +439,7 @@ class Game
             return true;
         }
 
-        bool hasCorrectKey = false;
+        bool hasDifferentKey = false;
         foreach (GameObject go in player.equipedItems)
         {
             if (go is Key key && key.KeyType == door.keyType)
@@ -488,12 +451,12 @@ class Game
             }
             else if (go is Key k && k.KeyType != door.keyType)
             {
-                hasCorrectKey = true;
+                hasDifferentKey = true;
             }
         }
 
         // No matching key found
-        AddMessage(hasCorrectKey
+        AddMessage(hasDifferentKey
     ? "The reader doesn't recognize this keycard."
     : "You don't have a keycard in your hand.");
         return true;
@@ -502,5 +465,21 @@ class Game
     void AddMessage(string message)
     {
         map.lastMessage = message;
+    }
+
+    (int dx, int dy) GetDirection(ConsoleKey key)
+    {
+        return key switch
+        {
+            ConsoleKey.NumPad7 => (-1, -1),
+            ConsoleKey.NumPad8 => (0, -1),
+            ConsoleKey.NumPad9 => (1, -1),
+            ConsoleKey.NumPad4 => (-1, 0),
+            ConsoleKey.NumPad6 => (1, 0),
+            ConsoleKey.NumPad1 => (-1, 1),
+            ConsoleKey.NumPad2 => (0, 1),
+            ConsoleKey.NumPad3 => (1, 1),
+            _ => (0, 0)
+        };
     }
 }
