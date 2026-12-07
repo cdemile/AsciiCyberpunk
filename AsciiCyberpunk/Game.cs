@@ -82,14 +82,14 @@ class Game
                     continue;
                 }
 
-                if (key == ConsoleKey.M)
+                if (key == ConsoleKey.UpArrow)
                 {
                     player.CycleGroundItems(-1, items.Count);
                     needsRedraw = true;
                     continue;
                 }
 
-                if (key == ConsoleKey.N)
+                if (key == ConsoleKey.DownArrow)
                 {
                     player.CycleGroundItems(1, items.Count);
                     needsRedraw = true;
@@ -159,43 +159,64 @@ class Game
                 var (fx, fy) = key switch
                 {
                     ConsoleKey.NumPad7 => (-1, -1),
-                    ConsoleKey.NumPad8 or ConsoleKey.UpArrow => (0, -1),
+                    ConsoleKey.NumPad8 => (0, -1),
                     ConsoleKey.NumPad9 => (1, -1),
 
-                    ConsoleKey.NumPad4 or ConsoleKey.LeftArrow => (-1, 0),
-                    ConsoleKey.NumPad6 or ConsoleKey.RightArrow => (1, 0),
+                    ConsoleKey.NumPad4 => (-1, 0),
+                    ConsoleKey.NumPad6 => (1, 0),
 
                     ConsoleKey.NumPad1 => (-1, 1),
-                    ConsoleKey.NumPad2 or ConsoleKey.DownArrow => (0, 1),
+                    ConsoleKey.NumPad2 => (0, 1),
                     ConsoleKey.NumPad3 => (1, 1),
 
                     _ => (0, 0)
                 };
 
-                
-                bool currentTileSolid = false;
+
+                if (fx == 0 && fy == 0)
+                    continue;
+
                 int currentX = playerX;
                 int currentY = playerY;
+
+                bool currentTileSolid = false;
+
                 while (!currentTileSolid)
                 {
                     currentX += fx;
                     currentY += fy;
-                    currentTileSolid = map.IsWalkable(currentX, currentY);
+
+                    if (!map.InBounds(currentX, currentY))
+                        break;
+
+                    currentTileSolid = !map.IsWalkable(currentX, currentY);
                 }
 
-                if (!map.TileHasObjects(currentX, currentY))
+                if (!map.InBounds(currentX, currentY))
                 {
-                    AddMessage("You hit the wall.");
+                    AddMessage("Your shot disappears into the distance.");
                 }
                 else
                 {
-                    List<GameObject> objects = map.GetAllObjectsAt(currentX,currentY);
+                    List<GameObject> objects = map.GetAllObjectsAt(currentX, currentY);
 
-                    foreach (GameObject go in objects)
+                    if (objects.Count == 0)
                     {
-                        if (go.Category == ObjectCategory.Enemy)
+                        AddMessage("You hit the wall.");
+                    }
+                    else
+                    {
+                        GameObject? target = objects.FirstOrDefault(
+                            go => go.Category == ObjectCategory.Enemy
+                        );
+
+                        if (target != null)
                         {
-                            
+                            AddMessage("You hit the " + target.Name + ".");
+                        }
+                        else
+                        {
+                            AddMessage("Your shot hits an obstacle.");
                         }
                     }
                 }
@@ -225,14 +246,14 @@ class Game
                 continue;
             }
 
-            if (key == ConsoleKey.M)
+            if (key == ConsoleKey.UpArrow)
             {
                 player.CycleInventory(-1);
                 needsRedraw = true;
                 continue;
             }
 
-            if (key == ConsoleKey.N)
+            if (key == ConsoleKey.DownArrow)
             {
                 player.CycleInventory(1);
                 needsRedraw = true;
@@ -267,14 +288,14 @@ class Game
             var (dx, dy) = key switch
             {
                 ConsoleKey.NumPad7 => (-1, -1),
-                ConsoleKey.NumPad8 or ConsoleKey.UpArrow => (0, -1),
+                ConsoleKey.NumPad8 => (0, -1),
                 ConsoleKey.NumPad9 => (1, -1),
 
-                ConsoleKey.NumPad4 or ConsoleKey.LeftArrow => (-1, 0),
-                ConsoleKey.NumPad6 or ConsoleKey.RightArrow => (1, 0),
+                ConsoleKey.NumPad4 => (-1, 0),
+                ConsoleKey.NumPad6 => (1, 0),
 
                 ConsoleKey.NumPad1 => (-1, 1),
-                ConsoleKey.NumPad2 or ConsoleKey.DownArrow => (0, 1),
+                ConsoleKey.NumPad2 => (0, 1),
                 ConsoleKey.NumPad3 => (1, 1),
 
 

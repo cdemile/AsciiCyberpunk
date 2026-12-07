@@ -177,10 +177,21 @@ class NetRunner : Enemy
     public NetRunner()
         : base(
             "NetRunner",
-            '&',
+            'N',
             new Rgb(245, 75, 40),
             true)
     {}
+}
+
+class SecurityGuard : Enemy
+{
+    public SecurityGuard()
+        : base("Security Guard",
+            'G',
+            new Rgb(255, 0, 0),
+             true)
+    {
+    }
 }
 
 class Scrap : GameObject

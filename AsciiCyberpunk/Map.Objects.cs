@@ -1,0 +1,74 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace AsciiCyberpunk;
+
+partial class Map
+{
+    public bool TileHasObjects(int x, int y)
+    {
+        return !InBounds(x, y) || tiles[y, x].Objects.Count > 0;
+    }
+
+    public List<GameObject> GetPickupableObjectsAt(int x, int y)
+    {
+        if (!InBounds(x, y))
+            return new List<GameObject>();
+
+        return tiles[y, x].Objects
+            .Where(obj => obj.CanPickup)
+            .ToList();
+    }
+
+    public List<GameObject> GetAllObjectsAt(int x, int y)
+    {
+        if (!InBounds(x, y))
+            return new List<GameObject>();
+
+        return tiles[y, x].Objects;
+    }
+
+    public bool RemoveObjectAt(int x, int y, GameObject obj)
+    {
+        if (!InBounds(x, y))
+            return false;
+
+        if (!tiles[y, x].Objects.Remove(obj))
+            return false;
+
+        BakeCell(x, y);
+        return true;
+    }
+
+    public void AddObjectAt(int x, int y, GameObject obj)
+    {
+        if (!InBounds(x, y))
+            return;
+
+        Tile tile = tiles[y, x];
+
+        // Try merging with existing stacks.
+        foreach (GameObject existing in tile.Objects)
+        {
+            if (obj.StackCount <= 0)
+                break;
+
+            if (existing.StackCount >= existing.MaxStackSize)
+                continue;
+
+            existing.AddToStack(obj);
+        }
+
+        // If some items remain, create a new stack.
+        if (obj.StackCount > 0)
+        {
+            tile.Objects.Add(obj);
+        }
+
+        BakeCell(x, y);
+    }
+}

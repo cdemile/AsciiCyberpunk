@@ -1,0 +1,217 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace AsciiCyberpunk;
+
+partial class Map
+{
+    // How each tile type is written in the HUD
+    static readonly Dictionary<TileType, string> TileNames = BuildTileNames();
+
+    static Dictionary<TileType, string> BuildTileNames()
+    {
+        var names = new Dictionary<TileType, string>();
+        foreach (TileType tile in Enum.GetValues<TileType>())
+            names[tile] = Humanize(tile.ToString());
+
+        names[TileType.Empty] = "Bare ground";   // rename any tile here
+        return names;
+    }
+
+    // "HallFloor" -> "Hall floor"
+    static string Humanize(string name)
+    {
+        var text = new StringBuilder();
+        for (int i = 0; i < name.Length; i++)
+        {
+            if (i > 0 && char.IsUpper(name[i])) text.Append(' ').Append(char.ToLower(name[i]));
+            else text.Append(name[i]);
+        }
+        return text.ToString();
+    }
+
+    // The left panel: what the player is standing on
+
+    void DrawPanel(int playerX, int playerY, Player player)
+    {
+        Tile tile = tiles[playerY, playerX];
+        TileType here = tile.Type;
+
+        frame.Append(Esc).Append("0m");
+        AppendColor(38, 0x808080);
+        WritePanelLine(0, "STANDING ON");
+
+        frame.Append(Esc).Append("0m");
+        WritePanelLine(1, TileNames[here]);
+
+        // A hint when the tile can be used
+        WritePanelLine(2, here is TileType.Elevator or TileType.Vent
+            ? "W : up    s : down"
+            : "");
+
+        // ─────────────── OBJECTS ───────────────
+
+        frame.Append(Esc).Append("0m");
+        AppendColor(38, 0x808080);
+
+        WritePanelLine(4, player.IsPickingUp
+            ? "PICK UP - ENTER TO COLLECT"
+            : "OBJECTS - Press P to pickup");
+
+        List<GameObject> displayedObjects = player.IsPickingUp
+            ? tile.Objects.Where(obj => obj.CanPickup).ToList()
+            : tile.Objects;
+
+        for (int i = 0; i < 5; i++)
+        {
+            if (i < displayedObjects.Count)
+            {
+                bool selected = player.IsPickingUp &&
+                    i == player.SelectedGroundItemIndex;
+
+                frame.Append(Esc).Append("0m");
+
+                if (selected)
+                    AppendColor(38, 0xD6B45C);
+                else
+                    AppendColor(38, 0xA0A0A0);
+
+                string marker = selected ? "> " : "- ";
+
+                GameObject item = displayedObjects[i];
+
+                string itemName = item.Name;
+
+                if (item.StackCount > 1)
+                {
+                    itemName += $" x{item.StackCount}";
+                }
+
+                WritePanelLine(
+                    5 + i,
+                    marker + itemName
+                );
+            }
+            else
+            {
+                WritePanelLine(5 + i, "");
+            }
+        }
+
+        WritePanelLine(10, displayedObjects.Count > 5
+            ? $"+ {displayedObjects.Count - 5} more"
+            : "");
+
+        // ─────────────── DOOR INTERACTION ───────────────
+
+        Door? nearbyDoor = GetNearbyDoor(playerX, playerY);
+
+        if (nearbyDoor != null)
+        {
+            frame.Append(Esc).Append("0m");
+            AppendColor(38, 0xD6B45C);
+
+            WritePanelLine(
+                12,
+                nearbyDoor.IsOpen
+                    ? "D - Close door"
+                    : "D - Open door"
+            );
+        }
+        else
+        {
+            WritePanelLine(12, "");
+        }
+
+        // ─────────────── LAST MESSAGE ───────────────
+
+        if (lastMessage != null)
+        {
+            frame.Append(Esc).Append("0m");
+            AppendColor(38, 0xA0A0A0);
+
+            WritePanelLine(15, lastMessage);
+        }
+
+        // ─────────────── INVENTORY ───────────────
+
+        frame.Append(Esc).Append("0m");
+        AppendColor(38, 0x808080);
+        WritePanelLine(17, "INVENTORY");
+        WritePanelLine(18, "UP/DOWN: Cycle   O: Drop");
+        WritePanelLine(19, "E: Equip   U: Unequip");
+
+        int visibleItems = 5;
+        int inventoryCount = player.inventory.Count;
+        int selectedIndex = player.SelectedInventoryIndex;
+        List<GameObject> equipedItems = player.equipedItems;
+
+        // Determine which 5 items to display
+        int startIndex = Math.Max(0, selectedIndex - 2);
+
+        if (startIndex + visibleItems > inventoryCount)
+            startIndex = Math.Max(0, inventoryCount - visibleItems);
+
+        for (int i = 0; i < visibleItems; i++)
+        {
+            int itemIndex = startIndex + i;
+
+            if (itemIndex >= inventoryCount)
+            {
+                WritePanelLine(20 + i, "");
+                continue;
+            }
+
+            GameObject item = player.inventory[itemIndex];
+
+            bool selected = itemIndex == selectedIndex;
+            bool equiped = false;
+
+            if (equipedItems.IndexOf(item) != -1)
+            {
+                equiped = true;
+            }
+            else
+            {
+                equiped = false;
+            }
+
+            frame.Append(Esc).Append("0m");
+
+            if (equiped)
+                AppendColor(38, 0xBE3737);
+            else if (selected)
+                AppendColor(38, 0xD6B45C);
+            else
+                AppendColor(38, 0xA0A0A0);
+
+            string marker = selected ? "> " : "  ";
+
+            string itemName = item.Name;
+
+            if (item.StackCount > 1)
+            {
+                itemName += $" x{item.StackCount}";
+            }
+
+            WritePanelLine(20 + i, marker + itemName);
+        }
+
+        frame.Append(Esc).Append("0m");
+
+    }
+
+    // One line of the panel, padded to the panel width so it fully overwrites the previous text.
+    // (Plain ASCII only: the frame is sent as ASCII.)
+    public void WritePanelLine(int line, string text)
+    {
+        AppendMove(PanelStart, MarginTop + line);
+        if (text.Length > PanelWidth) text = text[..PanelWidth];
+        frame.Append(text.PadRight(PanelWidth));
+    }
+
+}
