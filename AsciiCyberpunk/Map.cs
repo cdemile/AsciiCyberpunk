@@ -157,10 +157,10 @@ partial class Map
         // ─────────────── TEST OBJECTS ───────────────
 
         tiles[16, 25].Objects.Add(new Ammunition(AmmoType.Heavy, 15));
-        tiles[16, 25].Objects.Add(new Ammunition(AmmoType.Shells, 15));
-        tiles[16, 25].Objects.Add(new Ammunition(AmmoType.Light, 15));
+        tiles[16, 25].Objects.Add(new SpringKnife());
+        tiles[16, 25].Objects.Add(new Hurricane());
         tiles[16, 25].Objects.Add(new Ammunition(AmmoType.Medium, 15));
-        tiles[16, 25].Objects.Add(new Ammunition(AmmoType.Energy, 15));
+
         tiles[16, 25].Objects.Add(new Scrap());
         tiles[16, 25].Objects.Add(new Flashlight());
         tiles[16, 25].Objects.Add(new Key(KeyTypes.NetRunnerChamber));

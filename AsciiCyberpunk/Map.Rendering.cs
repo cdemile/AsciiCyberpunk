@@ -9,7 +9,7 @@ namespace AsciiCyberpunk;
 
 partial class Map
 {
-    public void Draw(int playerX, int playerY, Player player)
+    public void Draw(int playerX, int playerY, Player player, int currentTurn)
     {
         long startTicks = Stopwatch.GetTimestamp();
         bytesThisFrame = 0;
@@ -122,7 +122,7 @@ partial class Map
         frame.Append($"Position: ({playerX}, {playerY})").Append(Esc).Append('K');
 
         AppendMove(MarginLeft, MarginTop + viewH + 1);
-        frame.Append("Move: numpad   Quit: Q");
+        frame.Append($"Move: numpad   Quit: Q   Turn: {currentTurn}");
         if (ShowDrawStats)
             frame.Append($"   [draw {lastDrawMs:F1} ms, {lastDrawBytes / 1024.0:F0} KB]");
         frame.Append(Esc).Append('K');

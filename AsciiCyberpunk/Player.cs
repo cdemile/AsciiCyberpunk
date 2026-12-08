@@ -7,6 +7,21 @@ class Player
     public List<GameObject> inventory = new List<GameObject>();
     public List<GameObject> equipedItems = new List<GameObject>();
 
+    // Weapon selection
+    private List<Weapon> availableWeapons = new List<Weapon>();
+
+    public int SelectedWeaponIndex { get; private set; } = 0;
+    public bool IsSelectingWeapon { get; private set; } = false;
+    public Weapon? SelectedWeapon =>
+        availableWeapons.Count > 0
+            ? availableWeapons[SelectedWeaponIndex]
+            : null;
+
+    public IReadOnlyList<Weapon> AvailableWeapons => availableWeapons;
+
+    public Weapon? ActiveWeapon { get; private set; }
+    public bool SelectingMeleeWeapon { get; private set; }
+
     public int SelectedInventoryIndex { get; private set; } = 0;
 
     public void CycleInventory(int direction)
@@ -22,6 +37,59 @@ class Player
 
         if (SelectedInventoryIndex >= inventory.Count)
             SelectedInventoryIndex = 0;
+    }
+
+    public void BeginWeaponSelection(List<Weapon> weapons, bool melee)
+    {
+        availableWeapons = weapons;
+        SelectedWeaponIndex = 0;
+        SelectingMeleeWeapon = melee;
+        IsSelectingWeapon = true;
+    }
+
+    public void ConfirmWeaponSelection()
+    {
+        ActiveWeapon = SelectedWeapon;
+        EndWeaponSelection();
+    }
+
+    public void CancelWeaponSelection()
+    {
+        ActiveWeapon = null;
+        EndWeaponSelection();
+    }
+
+    public void CycleWeapons(int direction)
+    {
+        if (!IsSelectingWeapon || availableWeapons.Count <= 1)
+            return;
+
+        SelectedWeaponIndex += direction;
+
+        if (SelectedWeaponIndex < 0)
+            SelectedWeaponIndex = availableWeapons.Count - 1;
+
+        if (SelectedWeaponIndex >= availableWeapons.Count)
+            SelectedWeaponIndex = 0;
+    }
+
+    public void EndWeaponSelection()
+    {
+        IsSelectingWeapon = false;
+        availableWeapons.Clear();
+        SelectedWeaponIndex = 0;
+    }
+
+    public int ReloadWeapon()
+    {
+        Weapon? weapon = equipedItems
+            .OfType<Weapon>()
+            .FirstOrDefault(w => w.NeedsReload);
+
+        if (weapon == null)
+            return 0;
+
+        return weapon.Reload(inventory);
     }
 
     public bool EquipItem()
@@ -90,10 +158,13 @@ class Player
     public void EndFiring()
     {
         IsFiring = false;
+        ActiveWeapon = null;
     }
+
     public void EndAttack()
     {
         IsAttacking = false;
+        ActiveWeapon = null;
     }
 
     public void AddToInventory(GameObject item)

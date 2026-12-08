@@ -96,7 +96,6 @@ enum TileType : byte
     NetRunningChair,
     Floor,      // inside a room
     Door,
-    LockedDoor,
     NeonPink,   // glowing signs on building walls (they also light up the ground around them)
     NeonYellow,
     NeonCyan,
@@ -143,7 +142,7 @@ static class TileInfo
         TileType.NetRunningChair => new TileStyle('[', Palette.NetRunningChair),
         TileType.Floor => new TileStyle('.', Palette.Floor, Variation: 3),
         TileType.Door => new TileStyle('+', Palette.Door),
-        TileType.LockedDoor => new TileStyle('+', Palette.LockedDoor),
+        TileType.Empty => new TileStyle(' ', Palette.Floor),
 
         // Same character as a wall, so buildings keep their shape, but bright and glowing
         TileType.Window => new TileStyle('#', Palette.Window, Palette.Window.Dim(LitBackground)),
@@ -172,9 +171,9 @@ static class TileInfo
     // Tiles that stop light: building walls, windows and signs.
     // (so light can enter a building through its door, but never through its walls)
     public static bool BlocksLight(TileType tile) =>
-        tile is TileType.Wall or TileType.Window or TileType.LockedDoor || IsLightSource(tile);
+        tile is TileType.Wall or TileType.Window || IsLightSource(tile);
 
     // Walls, neon signs and closed doors block sight. Windows do not.
     public static bool BlocksSight(TileType tile) =>
-        (BlocksLight(tile) && tile != TileType.Window) || tile == TileType.Door || tile == TileType.LockedDoor;
+        (BlocksLight(tile) && tile != TileType.Window) || tile == TileType.Door ;
 }

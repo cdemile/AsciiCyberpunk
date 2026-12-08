@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace AsciiCyberpunk;
 
@@ -82,11 +83,11 @@ static class AmmoTypeExtensions
     {
         return ammoType switch
         {
-            AmmoType.Light => 10,
-            AmmoType.Medium => 20,
-            AmmoType.Heavy => 40,
-            AmmoType.Shells => 30,
-            AmmoType.Energy => 25,
+            AmmoType.Light => 25,
+            AmmoType.Medium => 35,
+            AmmoType.Heavy => 50,
+            AmmoType.Shells => 70,
+            AmmoType.Energy => 35,
             _ => 0
         };
     }
@@ -116,20 +117,30 @@ class Ammunition : GameObject
     }
 }
 
-abstract class Enemy : GameObject
-{
-    protected Enemy(string name, char glyph, Rgb color, bool isSolid)
-        : base(name, ObjectCategory.Enemy, glyph, color, isSolid) { }
-}
-
-
 abstract class Weapon : GameObject
 {
     public int MeleeDamage { get; }
 
-    public bool CanMeleeAttack => MeleeDamage > 0;
-
+    public virtual bool CanMeleeAttack => MeleeDamage > 0;
+    public virtual bool IsPreferredMeleeWeapon => false;
     public virtual bool CanShoot => false;
+    public virtual int Range => 0;
+    public virtual int RangedDamage => 0;
+
+    // Called when the player attempts a ranged attack.
+    // Returns false if the weapon cannot be used.
+    public virtual bool TryUseRangedAttack() => false;
+    public virtual int TryUseMeleeAttack()
+    {
+        if (!CanMeleeAttack)
+            return 0;
+
+        return MeleeDamage;
+    }
+
+    // Called when the player reloads.
+    public virtual int Reload(List<GameObject> inventory) => 0;
+    public virtual bool NeedsReload => false;
 
     protected Weapon(
         string name,
@@ -144,15 +155,16 @@ abstract class Weapon : GameObject
 
 abstract class RangedWeapon : Weapon
 {
-    public int Range { get; }
     public int ReloadSpeed { get; }
     public int MagazineSize { get; }
     public int CurrentAmmo { get; set; }
     public AmmoType AmmoType { get; }
 
-    public override bool CanShoot => true;
+    public override bool CanShoot => CurrentAmmo > 0;
+    public override int Range { get; }
+    public override int RangedDamage => AmmoType.GetDamage();
 
-    public int RangedDamage => AmmoType.GetDamage();
+    public override bool NeedsReload => CurrentAmmo < MagazineSize;
 
     protected RangedWeapon(
         string name,
@@ -171,6 +183,42 @@ abstract class RangedWeapon : Weapon
         AmmoType = ammoType;
         CurrentAmmo = magazineSize;
     }
+
+    public override bool TryUseRangedAttack()
+    {
+        if (CurrentAmmo <= 0)
+            return false;
+
+        CurrentAmmo--;
+        return true;
+    }
+
+    public override int Reload(List<GameObject> inventory)
+    {
+        int ammoNeeded = MagazineSize - CurrentAmmo;
+
+        if (ammoNeeded <= 0)
+            return 0;
+
+        for (int i = 0; i < inventory.Count; i++)
+        {
+            if (inventory[i] is Ammunition ammo &&
+                ammo.AmmoType == AmmoType)
+            {
+                int ammoToLoad = Math.Min(ammoNeeded, ammo.StackCount);
+
+                ammo.RemoveFromStack(ammoToLoad);
+                CurrentAmmo += ammoToLoad;
+
+                if (ammo.StackCount == 0)
+                    inventory.RemoveAt(i);
+
+                return ReloadSpeed;
+            }
+        }
+
+        return 0;
+    }
 }
 
 class Malorian : RangedWeapon
@@ -180,32 +228,85 @@ class Malorian : RangedWeapon
             "Malorian Arms Heavy Flechette Pistol",
             ')',
             new Rgb(180, 180, 180),
-            10,
+            12,
             1,
             6,
-            AmmoType.Heavy,
-            meleeDamage: 3)
+            AmmoType.Medium,
+            meleeDamage: 10)
     {
     }
 }
-class NetRunner : Enemy
+
+class SpringKnife : Weapon
 {
-    public NetRunner()
+    public override bool IsPreferredMeleeWeapon => true;
+
+    public bool IsThrown { get; private set; }
+
+    public override bool CanShoot => !IsThrown;
+    public override bool CanMeleeAttack => !IsThrown;
+
+    public override int Range => 8;
+    public override int RangedDamage => 25;
+
+    public override bool NeedsReload => IsThrown;
+
+    public SpringKnife()
         : base(
-            "NetRunner",
-            'N',
-            new Rgb(245, 75, 40),
-            true)
-    { }
+            "Mystic Technologies Spring Knife",
+            ')',
+            new Rgb(180, 180, 180),
+            meleeDamage: 25)
+    {
+    }
+
+    public override bool TryUseRangedAttack()
+    {
+        if (IsThrown)
+            return false;
+
+        IsThrown = true;
+        return true;
+    }
+
+    public override int Reload(List<GameObject> inventory)
+    {
+        if (!IsThrown)
+            return 0;
+
+        IsThrown = false;
+        return 1;
+    }
 }
 
-class SecurityGuard : Enemy
+class Sternmeyer : RangedWeapon
 {
-    public SecurityGuard()
-        : base("Security Guard",
-            'G',
-            new Rgb(255, 0, 0),
-             true)
+    public Sternmeyer()
+        : base(
+            "Sternmeyer Stakeout 10",
+            ')',
+            new Rgb(180, 180, 180),
+            4,
+            2,
+            2,
+            AmmoType.Shells,
+            meleeDamage: 15)
+    {
+    }
+}
+
+class Hurricane : RangedWeapon
+{
+    public Hurricane()
+        : base(
+            "Constitution Arms Hurricane",
+            ')',
+            new Rgb(180, 180, 180),
+            8,
+            2,
+            10,
+            AmmoType.Heavy,
+            meleeDamage: 0)
     {
     }
 }

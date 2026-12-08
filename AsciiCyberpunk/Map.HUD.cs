@@ -107,66 +107,128 @@ partial class Map
             ? $"+ {displayedObjects.Count - visibleObjects} other items"
             : "");
 
-        // ─────────────── DOOR INTERACTION ───────────────
+        // ─────────────── WEAPON SELECTION / DOOR / AMMO ───────────────
 
-        Door? nearbyDoor = GetNearbyDoor(playerX, playerY);
-
-        if (nearbyDoor != null)
-        {
-            frame.Append(Esc).Append("0m");
-            AppendColor(38, 0xD6B45C);
-
-            WritePanelLine(
-                12,
-                nearbyDoor.IsOpen
-                    ? "D - Close door"
-                    : "D - Open door"
-            );
-        }
-        else
-        {
-            WritePanelLine(12, "");
-        }
-
-        // ─────────────── AMMUNITION ───────────────
-
-        RangedWeapon? rangedWeapon = player.equipedItems
-            .OfType<RangedWeapon>()
-            .FirstOrDefault();
-
-        if (rangedWeapon != null)
+        if (player.IsSelectingWeapon)
         {
             frame.Append(Esc).Append("0m");
             AppendColor(38, 0x808080);
 
-            WritePanelLine(12, rangedWeapon.Name + "Magazine");
+            string selectionType = player.SelectingMeleeWeapon
+                ? "MELEE"
+                : "RANGED";
+
+            WritePanelLine(12, $"SELECT {selectionType} WEAPON (UP/DOWN, ENTER)");
+
+            int visibleWeapons = 3;
+
+            for (int i = 0; i < visibleWeapons; i++)
+            {
+                if (i >= player.AvailableWeapons.Count)
+                {
+                    WritePanelLine(13 + i, "");
+                    continue;
+                }
+
+                Weapon weapon = player.AvailableWeapons[i];
+
+                bool selected = i == player.SelectedWeaponIndex;
+
+                frame.Append(Esc).Append("0m");
+
+                if (selected)
+                    AppendColor(38, 0xD6B45C);
+                else
+                    AppendColor(38, 0xA0A0A0);
+
+                string marker = selected ? "> " : "- ";
+
+                string weaponInfo = weapon is RangedWeapon ranged
+                    ? $" ({ranged.CurrentAmmo}/{ranged.MagazineSize})"
+                    : $" ({weapon.MeleeDamage} dmg)";
+
+                WritePanelLine(13 + i, marker + weapon.Name + weaponInfo);
+            }
 
             frame.Append(Esc).Append("0m");
+            AppendColor(38, 0xA0A0A0);
 
-            if (rangedWeapon.CurrentAmmo == 0)
-                AppendColor(38, 0xBE3737);
-            else
-                AppendColor(38, 0xA0A0A0);
+            int remainingWeapons = player.AvailableWeapons.Count - visibleWeapons;
 
-            WritePanelLine(
-                13,
-                $"{rangedWeapon.CurrentAmmo} / {rangedWeapon.MagazineSize}"
-            );
+            WritePanelLine(16, remainingWeapons > 0
+                ? $"+ {remainingWeapons} more weapons"
+                : "ENTER: Select   ESC: Cancel");
         }
         else
         {
-            WritePanelLine(12, "");
-            WritePanelLine(13, "");
+
+            WritePanelLine(14, "");
+            WritePanelLine(16, "");
+            // DOOR INTERACTION
+
+            Door? nearbyDoor = GetNearbyDoor(playerX, playerY);
+
+            if (nearbyDoor != null)
+            {
+                frame.Append(Esc).Append("0m");
+                AppendColor(38, 0xD6B45C);
+
+                WritePanelLine(
+                    12,
+                    nearbyDoor.IsOpen
+                        ? "D - Close door"
+                        : "D - Open door"
+                );
+            }
+            else
+            {
+                WritePanelLine(12, "");
+            }
+
+            // AMMUNITION
+
+            RangedWeapon? rangedWeapon = player.equipedItems
+                .OfType<RangedWeapon>()
+                .FirstOrDefault();
+
+            if (rangedWeapon != null)
+            {
+                frame.Append(Esc).Append("0m");
+                AppendColor(38, 0x808080);
+
+                WritePanelLine(12, rangedWeapon.Name + " Magazine");
+
+                frame.Append(Esc).Append("0m");
+
+                if (rangedWeapon.CurrentAmmo == 0)
+                    AppendColor(38, 0xBE3737);
+                else
+                    AppendColor(38, 0xA0A0A0);
+
+                WritePanelLine(
+                    13,
+                    $"{rangedWeapon.CurrentAmmo} / {rangedWeapon.MagazineSize}"
+                );
+            }
+            else
+            {
+                WritePanelLine(12, "");
+                WritePanelLine(13, "");
+            }
         }
 
         // ─────────────── LAST MESSAGE ───────────────
 
-        if (lastMessage != null)
+        if (lastMessage != null && !player.IsSelectingWeapon)
         {
             frame.Append(Esc).Append("0m");
             AppendColor(38, 0xA0A0A0);
 
             WritePanelLine(15, lastMessage);
+        }
+        else
+        {
+            WritePanelLine(15, "");
         }
 
         // ─────────────── INVENTORY ───────────────
