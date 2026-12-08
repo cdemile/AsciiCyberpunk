@@ -32,6 +32,24 @@ partial class Map
         return tiles[y, x].Objects;
     }
 
+    public List<(Enemy Enemy, int X, int Y)> GetEnemies()
+    {
+        List<(Enemy Enemy, int X, int Y)> enemies = new();
+
+        for (int y = 0; y < Height; y++)
+        {
+            for (int x = 0; x < Width; x++)
+            {
+                foreach (Enemy enemy in tiles[y, x].Objects.OfType<Enemy>())
+                {
+                    enemies.Add((enemy, x, y));
+                }
+            }
+        }
+
+        return enemies;
+    }
+
     public bool RemoveObjectAt(int x, int y, GameObject obj)
     {
         if (!InBounds(x, y))

@@ -69,7 +69,7 @@ partial class Game
         {
             currentTurn++;
 
-            // Advance enemies
+            UpdateEnemies();
             // Advance NPCs
             // Update environmental effects
         }

@@ -65,4 +65,50 @@ partial class Map
                 for (int x = 0; x < Width; x++)
                     fov.Seen[y, x] = true;
     }
+
+    public bool HasLineOfSight(int x0, int y0, int x1, int y1)
+    {
+        if (!InBounds(x0, y0) || !InBounds(x1, y1))
+            return false;
+
+        int dx = Math.Abs(x1 - x0);
+        int dy = Math.Abs(y1 - y0);
+
+        int sx = x0 < x1 ? 1 : -1;
+        int sy = y0 < y1 ? 1 : -1;
+
+        int error = dx - dy;
+
+        while (x0 != x1 || y0 != y1)
+        {
+            int error2 = 2 * error;
+
+            if (error2 > -dy)
+            {
+                error -= dy;
+                x0 += sx;
+            }
+
+            if (error2 < dx)
+            {
+                error += dx;
+                y0 += sy;
+            }
+
+            // The destination itself doesn't block visibility.
+            if (x0 == x1 && y0 == y1)
+                return true;
+
+            Tile tile = tiles[y0, x0];
+
+            bool blocksSight =
+                TileInfo.BlocksSight(tile.Type) ||
+                tile.Objects.OfType<Door>().Any(door => !door.IsOpen);
+
+            if (blocksSight)
+                return false;
+        }
+
+        return true;
+    }
 }
