@@ -10,6 +10,14 @@ partial class Game
     {
         needsRedraw = false;
 
+        // TOGGLE CONTEXT PANEL
+        if (key == ConsoleKey.Tab)
+        {
+            showInventoryPanel = !showInventoryPanel;
+            needsRedraw = true;
+            return true;
+        }
+
         // START PICKUP MODE
         if (key == ConsoleKey.P && !player.IsPickingUp)
         {
@@ -134,6 +142,12 @@ partial class Game
             return true;
         }
 
+        if (key == ConsoleKey.I)
+        {
+            needsRedraw = TryUseSelectedItem();
+            return true;
+        }
+
         return false;
     }
 
@@ -161,7 +175,7 @@ partial class Game
                 }
                 else
                 {
-                    AddMessage("You already have " + player.inventory[player.SelectedInventoryIndex].Name + " equipped.");
+                    AddMessage("You're already holding  " + player.inventory[player.SelectedInventoryIndex].Name + ".");
                     return true;
                 }
             }
@@ -197,5 +211,53 @@ partial class Game
             Wait(1);
             return true;
         }
+    }
+
+    bool TryUseSelectedItem()
+    {
+        if (player.inventory.Count == 0)
+        {
+            AddMessage("Your inventory is empty.");
+            return true;
+        }
+
+        int index = player.SelectedInventoryIndex;
+        GameObject item = player.inventory[index];
+
+        if (item is not IceBreaker)
+        {
+            AddMessage("You cannot use that item.");
+            return true;
+        }
+
+        int interruptedHacks = 0;
+
+        foreach (var (enemy, x, y) in map.GetEnemies())
+        {
+            if (!enemy.IsHacking)
+                continue;
+
+            enemy.InterruptHack();
+            interruptedHacks++;
+        }
+
+        if (interruptedHacks == 0)
+        {
+            AddMessage("You're not being hacked right now.");
+            return true;
+        }
+
+        // Consume one ICE Breaker.
+        if (item.StackCount > 1)
+            item.RemoveFromStack(1);
+        else
+            player.inventory.RemoveAt(index);
+
+        Wait(1);
+
+        AddMessage(
+            $"ICE Breaker activated! {interruptedHacks} hack(s) interrupted.");
+
+        return true;
     }
 }

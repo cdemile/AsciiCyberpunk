@@ -20,7 +20,7 @@ partial class Game
         playerX = nx;
         playerY = ny;
 
-        Wait(1);
+        Wait(player.IsMovementSlowed ? 2 : 1);
         return true;
     }
 

@@ -48,40 +48,71 @@ partial class Map
         return ActiveHackerColors[index % ActiveHackerColors.Length];
     }
 
-    void DrawPanel(int playerX, int playerY, Player player)
+
+    void DrawPanel(
+        int playerX,
+        int playerY,
+        Player player,
+        IReadOnlyList<GameMessage> messages,
+        bool showInventoryPanel,
+        int panelHeight)
     {
+        if (panelHeight <= 0)
+            return;
+
+        // Helper: draw a line using a specific foreground color.
+        void ColoredLine(int line, string text, int color)
+        {
+            if (line < 0 || line >= panelHeight)
+                return;
+
+            frame.Append(Esc).Append("0m");
+            AppendColor(38, color);
+            WritePanelLine(line, text);
+        }
+
+        // Clear the panel so old text never remains behind.
+        for (int i = 0; i < panelHeight; i++)
+            WritePanelLine(i, "");
+
+        // ─────────────── PLAYER STATUS ───────────────
+
         Tile tile = tiles[playerY, playerX];
-        TileType here = tile.Type;
 
-        // ─────────────── STANDING ON ───────────────
-
-        frame.Append(Esc).Append("0m");
-        AppendColor(38, 0x808080);
-        WritePanelLine(0, "STANDING ON");
-
-        frame.Append(Esc).Append("0m");
-        WritePanelLine(1, TileNames[here]);
-
-        WritePanelLine(2, here is TileType.Elevator or TileType.Vent
-            ? "W : up    s : down"
-            : "");
-
-        // ─────────────── PLAYER HEALTH ───────────────
+        ColoredLine(0, "PLAYER STATUS", 0x808080);
+        ColoredLine(1, $"Standing on: {TileNames[tile.Type]}", 0xA0A0A0);
 
         int healthPercent = (int)(
             (double)player.CurrentHealth / player.MaxHealth * 100);
 
-        frame.Append(Esc).Append("0m");
+        int healthColor = healthPercent <= 25 ? 0xBE3737
+                        : healthPercent <= 50 ? 0xD6B45C
+                        : 0x36B66A;
 
-        if (healthPercent <= 25)
-            AppendColor(38, 0xBE3737);
-        else if (healthPercent <= 50)
-            AppendColor(38, 0xD6B45C);
-        else
-            AppendColor(38, 0x36B66A);
+        ColoredLine(
+            2,
+            $"HP: {player.CurrentHealth} / {player.MaxHealth}",
+            healthColor);
 
-        WritePanelLine(3,
-            $"HP: {player.CurrentHealth} / {player.MaxHealth}");
+        List<string> effects = new();
+
+        if (player.IsMovementSlowed)
+            effects.Add($"Slow ({player.MovementSlowDuration})");
+
+        if (player.IsMeleeWeakened)
+            effects.Add($"Weak melee ({player.MeleeWeaknessDuration})");
+
+        if (player.AreWeaponsJammed)
+            effects.Add($"Weapon jam ({player.WeaponJamDuration})");
+
+        string effectText = effects.Count > 0
+            ? "Effects: " + string.Join(", ", effects)
+            : "Effects: None";
+
+        ColoredLine(
+            3,
+            effectText,
+            effects.Count > 0 ? 0xD6B45C : 0x808080);
 
         // ─────────────── ACTIVE HACKS ───────────────
 
@@ -90,296 +121,225 @@ partial class Map
             .Select(e => e.Enemy)
             .ToList();
 
-        int hudOffset = activeHackers.Count > 0
-            ? activeHackers.Count + 1
-            : 0;
+        int recentSectionHeight = Math.Min(
+            panelHeight,
+            Math.Min(7, Math.Max(5, panelHeight / 4)));
 
-        if (activeHackers.Count > 0)
+        int recentStart = panelHeight - recentSectionHeight;
+
+        ColoredLine(
+            4,
+            activeHackers.Count > 0
+                ? $"!! ACTIVE HACKS ({activeHackers.Count}) !!"
+                : "ACTIVE HACKS: None",
+            activeHackers.Count > 0 ? 0xBE3737 : 0x808080);
+
+        // Leave at least five lines for the context panel.
+        int availableHackBars = Math.Max(
+            0,
+            recentStart - 5 - 5);
+
+        int visibleHackers = Math.Min(
+            activeHackers.Count,
+            availableHackBars);
+
+        for (int i = 0; i < visibleHackers; i++)
         {
-            frame.Append(Esc).Append("0m");
-            AppendColor(38, 0xBE3737);
+            Enemy enemy = activeHackers[i];
 
-            WritePanelLine(4, "!! ACTIVE HACKS !!");
+            int barWidth = 10;
 
-            for (int i = 0; i < activeHackers.Count; i++)
-            {
-                Enemy enemy = activeHackers[i];
+            int filled = enemy.HackDuration > 0
+                ? (int)((double)enemy.HackProgress /
+                    enemy.HackDuration * barWidth)
+                : 0;
 
-                int barWidth = 10;
+            filled = Math.Clamp(filled, 0, barWidth);
 
-                int filled = enemy.HackDuration > 0
-                    ? (int)((double)enemy.HackProgress /
-                        enemy.HackDuration * barWidth)
-                    : 0;
+            string bar =
+                new string('#', filled) +
+                new string('.', barWidth - filled);
 
-                filled = Math.Clamp(filled, 0, barWidth);
-
-                string bar =
-                    new string('#', filled) +
-                    new string('.', barWidth - filled);
-
-                frame.Append(Esc).Append("0m");
-                AppendColor(38, GetActiveHackerColor(i));
-
-                WritePanelLine(
-                    5 + i,
-                    $"NetRunner [{bar}] {enemy.HackProgress}/{enemy.HackDuration}"
-                );
-            }
+            ColoredLine(
+                5 + i,
+                $"{enemy.Name} [{bar}] {enemy.HackProgress}/{enemy.HackDuration}",
+                GetActiveHackerColor(i));
         }
 
-        // ─────────────── OBJECTS ───────────────
+        // ─────────────── CONTEXT PANEL ───────────────
 
-        frame.Append(Esc).Append("0m");
-        AppendColor(38, 0x808080);
+        int contextStart = 5 + visibleHackers;
+        int contextSpace = Math.Max(0, recentStart - contextStart);
 
-        WritePanelLine(4 + hudOffset, player.IsPickingUp
-            ? "PICK UP - ENTER TO COLLECT"
-            : "OBJECTS - Press P to pickup");
-
-        List<GameObject> displayedObjects = player.IsPickingUp
-            ? tile.Objects.Where(obj => obj.CanPickup).ToList()
-            : tile.Objects;
-
-        int visibleObjects = 5;
-        int selectedIndex = player.SelectedGroundItemIndex;
-
-        for (int i = 0; i < visibleObjects; i++)
+        if (contextSpace > 0)
         {
-            if (i >= displayedObjects.Count)
+            string contextTitle = player.IsSelectingWeapon
+                ? "SELECT WEAPON"
+                : showInventoryPanel
+                    ? "INVENTORY (TAB: Floor Items)"
+                    : "FLOOR ITEMS (TAB: Inventory)";
+
+            ColoredLine(contextStart, contextTitle, 0x808080);
+
+            // Weapon selection takes priority over the context view.
+            if (player.IsSelectingWeapon)
             {
-                WritePanelLine(5 + i + hudOffset, "");
-                continue;
-            }
-
-            int objectIndex = (selectedIndex + i) % displayedObjects.Count;
-
-            bool selected = player.IsPickingUp && i == 0;
-
-            frame.Append(Esc).Append("0m");
-
-            if (selected)
-                AppendColor(38, 0xD6B45C);
-            else
-                AppendColor(38, 0xA0A0A0);
-
-            string marker = selected ? "> " : "- ";
-
-            GameObject item = displayedObjects[objectIndex];
-
-            string itemName = item.Name;
-
-            if (item.StackCount > 1)
-                itemName += $" x{item.StackCount}";
-
-            WritePanelLine(5 + i + hudOffset, marker + itemName);
-        }
-
-        frame.Append(Esc).Append("0m");
-        AppendColor(38, 0xA0A0A0);
-
-        WritePanelLine(10 + hudOffset,
-            displayedObjects.Count > visibleObjects
-                ? $"+ {displayedObjects.Count - visibleObjects} other items"
-                : "");
-
-        // ─────────────── WEAPON SELECTION / DOOR / AMMO ───────────────
-
-        if (player.IsSelectingWeapon)
-        {
-            frame.Append(Esc).Append("0m");
-            AppendColor(38, 0x808080);
-
-            string selectionType = player.SelectingMeleeWeapon
-                ? "MELEE"
-                : "RANGED";
-
-            WritePanelLine(12 + hudOffset,
-                $"SELECT {selectionType} WEAPON (UP/DOWN, ENTER)");
-
-            int visibleWeapons = 3;
-
-            for (int i = 0; i < visibleWeapons; i++)
-            {
-                if (i >= player.AvailableWeapons.Count)
+                if (contextSpace > 1)
                 {
-                    WritePanelLine(13 + i + hudOffset, "");
-                    continue;
+                    ColoredLine(
+                        contextStart + 1,
+                        "UP/DOWN: Cycle   ENTER: Select",
+                        0xA0A0A0);
                 }
 
-                Weapon weapon = player.AvailableWeapons[i];
+                int visibleWeapons = Math.Min(
+                    player.AvailableWeapons.Count,
+                    Math.Max(0, contextSpace - 2));
 
-                bool selected = i == player.SelectedWeaponIndex;
-
-                frame.Append(Esc).Append("0m");
-
-                if (selected)
-                    AppendColor(38, 0xD6B45C);
-                else
-                    AppendColor(38, 0xA0A0A0);
-
-                string marker = selected ? "> " : "- ";
-
-                string weaponInfo = weapon is RangedWeapon ranged
-                    ? $" ({ranged.CurrentAmmo}/{ranged.MagazineSize})"
-                    : $" ({weapon.MeleeDamage} dmg)";
-
-                WritePanelLine(13 + i + hudOffset,
-                    marker + weapon.Name + weaponInfo);
-            }
-
-            frame.Append(Esc).Append("0m");
-            AppendColor(38, 0xA0A0A0);
-
-            int remainingWeapons =
-                player.AvailableWeapons.Count - visibleWeapons;
-
-            WritePanelLine(16 + hudOffset,
-                remainingWeapons > 0
-                    ? $"+ {remainingWeapons} more weapons"
-                    : "ENTER: Select   ESC: Cancel");
-        }
-        else
-        {
-            WritePanelLine(14 + hudOffset, "");
-            WritePanelLine(16 + hudOffset, "");
-
-            // DOOR INTERACTION
-
-            Door? nearbyDoor = GetNearbyDoor(playerX, playerY);
-
-            if (nearbyDoor != null)
-            {
-                frame.Append(Esc).Append("0m");
-                AppendColor(38, 0xD6B45C);
-
-                WritePanelLine(
-                    12 + hudOffset,
-                    nearbyDoor.IsOpen
-                        ? "D - Close door"
-                        : "D - Open door"
-                );
-            }
-            else
-            {
-                WritePanelLine(12 + hudOffset, "");
-            }
-
-            // AMMUNITION
-
-            RangedWeapon? rangedWeapon = player.equipedItems
-                .OfType<RangedWeapon>()
-                .FirstOrDefault();
-
-            if (rangedWeapon != null)
-            {
-                frame.Append(Esc).Append("0m");
-                AppendColor(38, 0x808080);
-
-                WritePanelLine(12 + hudOffset,
-                    rangedWeapon.Name + " Magazine");
-
-                frame.Append(Esc).Append("0m");
-
-                if (rangedWeapon.CurrentAmmo == 0)
-                    AppendColor(38, 0xBE3737);
-                else
-                    AppendColor(38, 0xA0A0A0);
-
-                WritePanelLine(
-                    13 + hudOffset,
-                    $"{rangedWeapon.CurrentAmmo} / {rangedWeapon.MagazineSize}"
-                );
-            }
-            else
-            {
-                WritePanelLine(12 + hudOffset, "");
-                WritePanelLine(13 + hudOffset, "");
-            }
-        }
-
-        // ─────────────── LAST MESSAGE ───────────────
-
-        if (lastMessage != null && !player.IsSelectingWeapon)
-        {
-            frame.Append(Esc).Append("0m");
-            AppendColor(38, 0xA0A0A0);
-
-            WritePanelLine(15 + hudOffset, lastMessage);
-        }
-        else
-        {
-            WritePanelLine(15 + hudOffset, "");
-        }
-
-        // ─────────────── INVENTORY ───────────────
-
-        frame.Append(Esc).Append("0m");
-        AppendColor(38, 0x808080);
-
-        WritePanelLine(17 + hudOffset, "INVENTORY");
-        WritePanelLine(18 + hudOffset, "UP/DOWN: Cycle   O: Drop");
-        WritePanelLine(19 + hudOffset, "E: Equip   U: Unequip");
-
-        int visibleItems = 5;
-        int inventoryCount = player.inventory.Count;
-        int selectedInventoryIndex = player.SelectedInventoryIndex;
-        List<GameObject> equipedItems = player.equipedItems;
-
-        if (inventoryCount > 0)
-        {
-            for (int i = 0; i < visibleItems; i++)
-            {
-                if (i >= inventoryCount)
+                for (int i = 0; i < visibleWeapons; i++)
                 {
-                    WritePanelLine(20 + i + hudOffset, "");
-                    continue;
+                    Weapon weapon = player.AvailableWeapons[i];
+
+                    bool selected = i == player.SelectedWeaponIndex;
+
+                    string marker = selected ? "> " : "- ";
+
+                    string weaponInfo = weapon is RangedWeapon ranged
+                        ? $" ({ranged.CurrentAmmo}/{ranged.MagazineSize})"
+                        : $" ({weapon.MeleeDamage} dmg)";
+
+                    ColoredLine(
+                        contextStart + 2 + i,
+                        marker + weapon.Name + weaponInfo,
+                        selected ? 0xD6B45C : 0xA0A0A0);
+                }
+            }
+            else if (showInventoryPanel)
+            {
+                if (contextSpace > 1)
+                {
+                    ColoredLine(
+                        contextStart + 1,
+                        "UP/DOWN: Cycle  O: Drop  E: Equip  U: Unequip  I: Use",
+                        0xA0A0A0);
                 }
 
-                int itemIndex =
-                    (selectedInventoryIndex + i) % inventoryCount;
+                int visibleItems = Math.Max(0, contextSpace - 2);
 
-                GameObject item = player.inventory[itemIndex];
-
-                bool selected = itemIndex == selectedInventoryIndex;
-                bool equiped = equipedItems.Contains(item);
-
-                frame.Append(Esc).Append("0m");
-
-                if (equiped)
-                    AppendColor(38, 0xBE3737);
-                else if (selected)
-                    AppendColor(38, 0xD6B45C);
+                if (player.inventory.Count == 0)
+                {
+                    if (visibleItems > 0)
+                        ColoredLine(contextStart + 2, "Inventory is empty.", 0xA0A0A0);
+                }
                 else
-                    AppendColor(38, 0xA0A0A0);
+                {
+                    for (int i = 0; i < Math.Min(visibleItems, player.inventory.Count); i++)
+                    {
+                        int itemIndex =
+                            (player.SelectedInventoryIndex + i) %
+                            player.inventory.Count;
 
-                string marker = selected ? "> " : "  ";
+                        GameObject item = player.inventory[itemIndex];
 
-                string itemName = item.Name;
+                        bool selected =
+                            itemIndex == player.SelectedInventoryIndex;
 
-                if (item.StackCount > 1)
-                    itemName += $" x{item.StackCount}";
+                        bool equipped = player.equipedItems.Contains(item);
 
-                WritePanelLine(20 + i + hudOffset, marker + itemName);
+                        string marker = selected ? "> " : "  ";
+
+                        string itemName = item.Name;
+
+                        if (item.StackCount > 1)
+                            itemName += $" x{item.StackCount}";
+
+                        int color = equipped ? 0xBE3737
+                                  : selected ? 0xD6B45C
+                                  : 0xA0A0A0;
+
+                        ColoredLine(
+                            contextStart + 2 + i,
+                            marker + itemName,
+                            color);
+                    }
+                }
+            }
+            else
+            {
+                if (contextSpace > 1)
+                {
+                    ColoredLine(
+                        contextStart + 1,
+                        player.IsPickingUp
+                            ? "UP/DOWN: Select   ENTER: Collect   ESC: Cancel"
+                            : "P: Pick up items",
+                        0xA0A0A0);
+                }
+
+                List<GameObject> displayedObjects = player.IsPickingUp
+                    ? tile.Objects.Where(obj => obj.CanPickup).ToList()
+                    : tile.Objects;
+
+                int visibleItems = Math.Max(0, contextSpace - 2);
+
+                if (displayedObjects.Count == 0)
+                {
+                    if (visibleItems > 0)
+                        ColoredLine(contextStart + 2, "Nothing here.", 0xA0A0A0);
+                }
+                else
+                {
+                    for (int i = 0; i < Math.Min(visibleItems, displayedObjects.Count); i++)
+                    {
+                        int objectIndex = player.IsPickingUp
+                            ? (player.SelectedGroundItemIndex + i) % displayedObjects.Count
+                            : i;
+
+                        GameObject item = displayedObjects[objectIndex];
+
+                        bool selected = player.IsPickingUp && i == 0;
+
+                        string itemName = item.Name;
+
+                        if (item.StackCount > 1)
+                            itemName += $" x{item.StackCount}";
+
+                        ColoredLine(
+                            contextStart + 2 + i,
+                            (selected ? "> " : "- ") + itemName,
+                            selected ? 0xD6B45C : 0xA0A0A0);
+                    }
+                }
             }
         }
-        else
+
+        // ─────────────── RECENT MESSAGES ───────────────
+
+        ColoredLine(recentStart, "RECENT MESSAGES", 0x808080);
+
+        int visibleMessages = Math.Min(
+            messages.Count,
+            Math.Max(0, recentSectionHeight - 1));
+
+        int firstMessage = messages.Count - visibleMessages;
+
+        for (int i = 0; i < visibleMessages; i++)
         {
-            for (int i = 0; i < visibleItems; i++)
-                WritePanelLine(20 + i + hudOffset, "");
+            GameMessage message = messages[firstMessage + i];
+
+            string text = $"[Turn {message.Turn}] {message.Text}";
+
+            ColoredLine(
+                recentStart + 1 + i,
+                text,
+                message.IsWarning ? 0xE05A45 : 0xA0A0A0);
         }
 
-        frame.Append(Esc).Append("0m");
-        AppendColor(38, 0xA0A0A0);
-
-        WritePanelLine(25 + hudOffset,
-            inventoryCount > visibleItems
-                ? $"+ {inventoryCount - visibleItems} other items"
-                : "");
+        if (visibleMessages == 0 && recentSectionHeight > 1)
+            ColoredLine(recentStart + 1, "No messages yet.", 0x808080);
 
         frame.Append(Esc).Append("0m");
     }
-
 
     // One line of the panel, padded to the panel width so it fully overwrites the previous text.
     // (Plain ASCII only: the frame is sent as ASCII.)

@@ -57,6 +57,12 @@ partial class Game
         // START FIRING
         if (key == ConsoleKey.F && !player.IsFiring)
         {
+            if (player.AreWeaponsJammed)
+            {
+                AddMessage("Your weapon systems are jammed!");
+                return true;
+            }
+
             List<Weapon> weapons = GetRangedWeapons();
 
             if (weapons.Count == 0)
@@ -233,6 +239,9 @@ partial class Game
                 {
                     int damage = weapon.TryUseMeleeAttack();
 
+                    if (player.IsMeleeWeakened)
+                        damage = (int)Math.Floor(damage * 0.75);
+
                     if (damage > 0)
                         DamageEnemy(enemy, damage, targetX, targetY);
 
@@ -335,10 +344,7 @@ partial class Game
         }
         else
         {
-            AddMessage(
-                $"You hit the {enemy.Name} for {damage} damage. " +
-                $"{enemy.CurrentHealth}/{enemy.MaxHealth} HP remaining."
-            );
+            AddMessage($"You hit the {enemy.Name}.");
         }
     }
 }

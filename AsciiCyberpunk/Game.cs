@@ -3,6 +3,12 @@ using System;
 
 namespace AsciiCyberpunk;
 
+public readonly record struct GameMessage(
+    int Turn,
+    string Text,
+    bool IsWarning
+);
+
 partial class Game
 {
     Player player = new Player();
@@ -25,6 +31,10 @@ partial class Game
 
     Random rng = new Random();
 
+    bool showInventoryPanel = false;
+    readonly List<GameMessage> messages = new();
+    const int MaxMessageHistory = 50;
+
     public void Run()
     {
         playerX = map.SpawnX;
@@ -40,7 +50,7 @@ partial class Game
             if (needsRedraw || player.IsDead)
             {
                 map.UpdateVision(playerX, playerY);
-                map.Draw(playerX, playerY, player, currentTurn);
+                map.Draw(playerX, playerY, player, currentTurn, messages, showInventoryPanel);
 
                 // Throw away key presses that piled up while drawing.
                 while (Console.KeyAvailable)
@@ -76,8 +86,8 @@ partial class Game
 
             currentTurn++;
 
+            player.AdvanceStatusEffects();
             UpdateEnemies();
-
             // Advance NPCs
             // Update environmental effects
         }
@@ -85,6 +95,17 @@ partial class Game
 
     void AddMessage(string message)
     {
-        map.lastMessage = message;
+        bool isWarning = message.StartsWith(
+            "WARNING:",
+            StringComparison.OrdinalIgnoreCase);
+
+        messages.Add(new GameMessage(
+            currentTurn,
+            message,
+            isWarning
+        ));
+
+        if (messages.Count > MaxMessageHistory)
+            messages.RemoveAt(0);
     }
 }

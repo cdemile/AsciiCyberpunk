@@ -78,7 +78,7 @@ partial class Map
     const double ViewHeightPercent = 0.80;   // viewport height = 80% of the window height
     int PanelStart;                       // column where the left panel starts
     const int PanelPadding = 4;
-    const int PanelWidth = 50;                        // width of the left panel, in columns
+    int PanelWidth => Math.Max(0, Console.WindowWidth - PanelStart + 1);                       // width of the left panel, in columns
     const int MarginLeft = 4;                    // the viewport starts on the left
     const int MarginTop = 2;                 // empty rows between the window top and the viewport
     const int HudLines = 2;                  // lines of text shown under the viewport
@@ -170,9 +170,11 @@ partial class Map
 
         tiles[18, 27].Objects.Add(new Key(KeyTypes.Elevator));
 
-        tiles[19, 70].Objects.Add(new NetRunner());
-        tiles[19, 69].Objects.Add(new NetRunner());
-        tiles[19, 71].Objects.Add(new NetRunner());
+        tiles[18, 28].Objects.Add(new IceBreaker());
+
+        tiles[19, 70].Objects.Add(new Saboteur());
+        tiles[19, 69].Objects.Add(new Saboteur());
+        tiles[19, 71].Objects.Add(new Saboteur());
 
         tiles[29, 70].Objects.Add(new SecurityGuard());
 
@@ -184,6 +186,8 @@ partial class Map
         BakeCell(70, 19);
         BakeCell(71, 19);
         BakeCell(70, 29);
+
+        BakeCell(28, 18);
     }
 
 

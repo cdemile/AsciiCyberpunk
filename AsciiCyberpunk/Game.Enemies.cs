@@ -35,9 +35,33 @@ partial class Game
                     if (enemy.AdvanceHack())
                     {
                         enemy.CompleteHack();
-                        enemy.Attack(player);
 
-                        AddMessage($"{enemy.Name} completes its hack! You take {enemy.Damage} damage!");
+                        switch (enemy.CurrentHackEffect)
+                        {
+                            case HackEffect.Damage:
+                                enemy.Attack(player);
+                                AddMessage(
+                                    $"{enemy.Name} completes its hack! ");
+                                break;
+
+                            case HackEffect.SlowMovement:
+                                player.ApplyMovementSlow(8);
+                                AddMessage(
+                                    $"{enemy.Name} disrupts your motor functions! ");
+                                break;
+
+                            case HackEffect.WeakenMelee:
+                                player.ApplyMeleeWeakness(8);
+                                AddMessage(
+                                    $"{enemy.Name} weakens your melee systems! ");
+                                break;
+
+                            case HackEffect.JamWeapons:
+                                player.ApplyWeaponJam(8);
+                                AddMessage(
+                                    $"{enemy.Name} jams your weapon systems! ");
+                                break;
+                        }
 
                         if (player.IsDead)
                         {
@@ -59,7 +83,31 @@ partial class Game
                     enemy.CanAttack(map, x, y, playerX, playerY))
                 {
                     enemy.StartHack();
-                    AddMessage($"WARNING: {enemy.Name} has started hacking you!");
+
+                    string warning = enemy.CurrentHackEffect switch
+                    {
+                        HackEffect.Damage =>
+                            $"{enemy.Name} is targeting your neural functions!",
+
+                        HackEffect.SlowMovement =>
+                            $"{enemy.Name} is targeting your motor functions!",
+
+                        HackEffect.WeakenMelee =>
+                            $"{enemy.Name} is targeting your melee systems!",
+
+                        HackEffect.JamWeapons =>
+                            $"{enemy.Name} is targeting your weapon systems!",
+
+                        HackEffect.ReduceVision =>
+                            $"{enemy.Name} is targeting your visual sensors!",
+
+                        HackEffect.SensorDisruption =>
+                            $"{enemy.Name} is disrupting your sensors!",
+
+                        _ => $"{enemy.Name} has started hacking you!"
+                    };
+
+                    AddMessage($"WARNING: {warning}");
                 }
 
                 continue;
@@ -78,7 +126,7 @@ partial class Game
                         break;
                     }
 
-                    AddMessage($"{enemy.Name} attacks you for {enemy.Damage} damage!");
+                    AddMessage($"{enemy.Name} attacks you!");
                     continue;
                 }
             }
@@ -95,10 +143,6 @@ partial class Game
                 map.RemoveObjectAt(x, y, enemy);
                 map.AddObjectAt(nextX, nextY, enemy);
             }
-            else
-            {
-                AddMessage($"{enemy.Name} cannot find a path.");
-            }
         }
     }
 
@@ -112,15 +156,6 @@ partial class Game
     {
         nextX = startX;
         nextY = startY;
-
-        // Already adjacent to the target.
-        if (Math.Max(
-            Math.Abs(startX - targetX),
-            Math.Abs(startY - targetY)) <= 1)
-        {
-            AddMessage("Enemy reached last known position.");
-            return false;
-        }
 
         Queue<(int X, int Y)> queue = new();
 
@@ -192,9 +227,7 @@ partial class Game
                 queue.Enqueue((x, y));
             }
         }
-
-        // No available path.
-        AddMessage($"Path failed: ({startX},{startY}) -> ({targetX},{targetY})");
+        
         return false;
     }
 }

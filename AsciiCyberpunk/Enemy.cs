@@ -3,6 +3,16 @@ using System;
 
 namespace AsciiCyberpunk;
 
+enum HackEffect
+{
+    Damage,
+    ReduceVision,
+    SlowMovement,
+    WeakenMelee,
+    JamWeapons,
+    SensorDisruption
+}
+
 abstract class Enemy : GameObject
 {
     public int MaxHealth { get; }
@@ -17,6 +27,7 @@ abstract class Enemy : GameObject
     public bool IsHacking { get; private set; }
     public int HackCooldown { get; }
     public int HackCooldownRemaining { get; private set; }
+    public HackEffect CurrentHackEffect { get; private set; }
 
     public bool HasDetectedPlayer { get; private set; }
     public int LastKnownPlayerX { get; private set; }
@@ -83,11 +94,18 @@ abstract class Enemy : GameObject
         };
     }
 
+    protected virtual HackEffect ChooseHackEffect()
+    {
+        return HackEffect.Damage;
+    }
+
     public void StartHack()
     {
         if (AttackType != EnemyAttackType.Hack ||
             IsHacking || HackCooldownRemaining > 0)
             return;
+
+        CurrentHackEffect = ChooseHackEffect();
 
         IsHacking = true;
         HackProgress = 0;
@@ -121,6 +139,16 @@ abstract class Enemy : GameObject
     {
         if (HackCooldownRemaining > 0)
             HackCooldownRemaining--;
+    }
+
+    public void InterruptHack()
+    {
+        if (!IsHacking)
+            return;
+
+        IsHacking = false;
+        HackProgress = 0;
+        HackCooldownRemaining = HackCooldown;
     }
 
     public bool CanDetectPlayer(
@@ -174,6 +202,47 @@ class NetRunner : Enemy
             hackDuration: 5, hackCooldown: 2)
     { }
 }
+
+class Saboteur : Enemy
+{
+    private static readonly Random random = new Random();
+
+    // Adjust these weights to change the probability of each hack.
+    private static readonly (HackEffect Effect, int Weight)[] HackChoices =
+    {
+        (HackEffect.SlowMovement, 25),
+        (HackEffect.WeakenMelee, 25),
+        (HackEffect.JamWeapons, 25)
+    };
+
+    public Saboteur()
+        : base("Saboteur", 'S', new Rgb(180, 75, 220), true,
+            maxHealth: 100, damage: 0, detectionRadius: 10,
+            attackRange: 5, attackType: EnemyAttackType.Hack,
+            hackDuration: 5, hackCooldown: 3)
+    { }
+
+    protected override HackEffect ChooseHackEffect()
+    {
+        int totalWeight = 0;
+
+        foreach (var choice in HackChoices)
+            totalWeight += choice.Weight;
+
+        int roll = random.Next(totalWeight);
+
+        foreach (var choice in HackChoices)
+        {
+            roll -= choice.Weight;
+
+            if (roll < 0)
+                return choice.Effect;
+        }
+
+        return HackEffect.SlowMovement;
+    }
+}
+
 class SecurityGuard : Enemy
 {
     public SecurityGuard()

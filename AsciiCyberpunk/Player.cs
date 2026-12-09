@@ -4,30 +4,34 @@ namespace AsciiCyberpunk;
 
 class Player
 {
+    // Inventory
     public List<GameObject> inventory = new List<GameObject>();
     public List<GameObject> equipedItems = new List<GameObject>();
+    public int SelectedInventoryIndex { get; private set; } = 0;
 
     // Weapon selection
     private List<Weapon> availableWeapons = new List<Weapon>();
-
     public int SelectedWeaponIndex { get; private set; } = 0;
     public bool IsSelectingWeapon { get; private set; } = false;
     public Weapon? SelectedWeapon =>
         availableWeapons.Count > 0
             ? availableWeapons[SelectedWeaponIndex]
             : null;
-
     public IReadOnlyList<Weapon> AvailableWeapons => availableWeapons;
-
     public Weapon? ActiveWeapon { get; private set; }
     public bool SelectingMeleeWeapon { get; private set; }
 
-    public int SelectedInventoryIndex { get; private set; } = 0;
+    // Hacking
+    public int MovementSlowDuration { get; private set; }
+    public bool IsMovementSlowed => MovementSlowDuration > 0;
+    public int MeleeWeaknessDuration { get; private set; }
+    public bool IsMeleeWeakened => MeleeWeaknessDuration > 0;
+    public int WeaponJamDuration { get; private set; }
+    public bool AreWeaponsJammed => WeaponJamDuration > 0;
 
     // Health
     public int MaxHealth { get; } = 100;
     public int CurrentHealth { get; private set; } = 100;
-
     public bool IsDead => CurrentHealth <= 0;
 
     public void CycleInventory(int direction)
@@ -222,5 +226,30 @@ class Player
             return;
 
         CurrentHealth = Math.Max(0, CurrentHealth - amount);
+    }
+
+    public void ApplyMovementSlow(int duration)
+    {
+        MovementSlowDuration = Math.Max(MovementSlowDuration, duration);
+    }
+    public void ApplyMeleeWeakness(int duration)
+    {
+        MeleeWeaknessDuration = Math.Max(MeleeWeaknessDuration, duration);
+    }
+    public void ApplyWeaponJam(int duration)
+    {
+        WeaponJamDuration = Math.Max(WeaponJamDuration, duration);
+    }
+
+    public void AdvanceStatusEffects()
+    {
+        if (MovementSlowDuration > 0)
+            MovementSlowDuration--;
+
+        if (MeleeWeaknessDuration > 0)
+            MeleeWeaknessDuration--;
+
+        if (WeaponJamDuration > 0)
+            WeaponJamDuration--;
     }
 }

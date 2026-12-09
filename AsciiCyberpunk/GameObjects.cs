@@ -354,3 +354,15 @@ class Key : GameObject
         KeyType = keyType;
     }
 }
+
+class IceBreaker : GameObject
+{
+    public IceBreaker()
+        : base(
+            "ICE Breaker",
+            ObjectCategory.Item,
+            '*',
+            new Rgb(100, 200, 255))
+    {
+    }
+}
