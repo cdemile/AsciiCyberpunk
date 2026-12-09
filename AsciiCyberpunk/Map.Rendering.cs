@@ -59,6 +59,34 @@ partial class Map
                                        : Unseen;
             }
 
+        // ─────────────── REVEAL ACTIVE HACKERS ───────────────
+
+        var activeHackers = GetEnemies()
+            .Where(e => e.Enemy.IsHacking)
+            .ToList();
+
+        for (int i = 0; i < activeHackers.Count; i++)
+        {
+            var (enemy, x, y) = activeHackers[i];
+
+            // Only draw enemies inside the current viewport.
+            int col = x - camX;
+            int row = y - camY;
+
+            if (col < 0 || col >= viewW ||
+                row < 0 || row >= viewH)
+                continue;
+
+            int index = row * viewW + col;
+
+            // Reveal the enemy using its corresponding progress bar color.
+            current[index] = new Cell(
+                enemy.Glyph,
+                GetActiveHackerColor(i),
+                current[index].Bg
+            );
+        }
+
         // The player goes on top, keeping the background of the tile they stand on
         int playerCol = playerX - camX, playerRow = playerY - camY;
         if (playerCol >= 0 && playerCol < viewW && playerRow >= 0 && playerRow < viewH)

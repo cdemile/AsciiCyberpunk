@@ -24,6 +24,12 @@ class Player
 
     public int SelectedInventoryIndex { get; private set; } = 0;
 
+    // Health
+    public int MaxHealth { get; } = 100;
+    public int CurrentHealth { get; private set; } = 100;
+
+    public bool IsDead => CurrentHealth <= 0;
+
     public void CycleInventory(int direction)
     {
         if (inventory.Count == 0)
@@ -208,5 +214,13 @@ class Player
         }
 
         return item;
+    }
+
+    public void TakeDamage(int amount)
+    {
+        if (amount <= 0 || IsDead)
+            return;
+
+        CurrentHealth = Math.Max(0, CurrentHealth - amount);
     }
 }

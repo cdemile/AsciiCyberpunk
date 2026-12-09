@@ -13,10 +13,10 @@ partial class Game
             if (enemy.IsDead)
                 continue;
 
-            bool canSeePlayer =
-                enemy.CanSeePlayer(map, x, y, playerX, playerY);
+            bool canDetectPlayer =
+                enemy.CanDetectPlayer(map, x, y, playerX, playerY);
 
-            if (canSeePlayer)
+            if (canDetectPlayer)
             {
                 if (!enemy.HasDetectedPlayer)
                     enemy.DetectPlayer(playerX, playerY);
@@ -27,7 +27,63 @@ partial class Game
             if (!enemy.HasDetectedPlayer)
                 continue;
 
-            // Move toward the player's last known position.
+            // ─────────────── HACKING ───────────────
+            if (enemy.AttackType == EnemyAttackType.Hack)
+            {
+                if (enemy.IsHacking)
+                {
+                    if (enemy.AdvanceHack())
+                    {
+                        enemy.CompleteHack();
+                        enemy.Attack(player);
+
+                        AddMessage($"{enemy.Name} completes its hack! You take {enemy.Damage} damage!");
+
+                        if (player.IsDead)
+                        {
+                            AddMessage("YOU DIED - Press Q to quit");
+                            break;
+                        }
+                    }
+
+                    continue;
+                }
+
+                if (enemy.HackCooldownRemaining > 0)
+                {
+                    enemy.AdvanceHackCooldown();
+                    continue;
+                }
+
+                if (canDetectPlayer &&
+                    enemy.CanAttack(map, x, y, playerX, playerY))
+                {
+                    enemy.StartHack();
+                    AddMessage($"WARNING: {enemy.Name} has started hacking you!");
+                }
+
+                continue;
+            }
+
+            // Check whether the enemy can attack the player.
+            if (canDetectPlayer)
+            {
+                if (enemy.CanAttack(map, x, y, playerX, playerY))
+                {
+                    enemy.Attack(player);
+
+                    if (player.IsDead)
+                    {
+                        AddMessage("YOU DIED - Press Q to quit");
+                        break;
+                    }
+
+                    AddMessage($"{enemy.Name} attacks you for {enemy.Damage} damage!");
+                    continue;
+                }
+            }
+
+            // Otherwise, move toward the player's last known position.
             if (TryGetNextStep(
                 x,
                 y,
@@ -38,6 +94,10 @@ partial class Game
             {
                 map.RemoveObjectAt(x, y, enemy);
                 map.AddObjectAt(nextX, nextY, enemy);
+            }
+            else
+            {
+                AddMessage($"{enemy.Name} cannot find a path.");
             }
         }
     }
@@ -57,7 +117,10 @@ partial class Game
         if (Math.Max(
             Math.Abs(startX - targetX),
             Math.Abs(startY - targetY)) <= 1)
+        {
+            AddMessage("Enemy reached last known position.");
             return false;
+        }
 
         Queue<(int X, int Y)> queue = new();
 
@@ -90,9 +153,15 @@ partial class Game
 
                 // Enemies cannot walk through solid objects
                 // or occupy the player's current position.
-                if (!map.IsWalkable(x, y) ||
-                    (x == playerX && y == playerY))
+                if (!map.IsWalkable(x, y))
+                {
                     continue;
+                }
+
+                if (x == playerX && y == playerY)
+                {
+                    continue;
+                }
 
                 visited[y, x] = true;
 
@@ -125,6 +194,7 @@ partial class Game
         }
 
         // No available path.
+        AddMessage($"Path failed: ({startX},{startY}) -> ({targetX},{targetY})");
         return false;
     }
 }

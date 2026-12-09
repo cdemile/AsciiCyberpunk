@@ -34,12 +34,26 @@ partial class Map
         return text.ToString();
     }
 
-    // The left panel: what the player is standing on
+    static readonly int[] ActiveHackerColors =
+    {
+    0xF54B28, // Red
+    0xB56BFF, // Purple
+    0x4D9EFF, // Blue
+    0x45C78A, // Green
+    0xF0B84B  // Yellow
+};
+
+    int GetActiveHackerColor(int index)
+    {
+        return ActiveHackerColors[index % ActiveHackerColors.Length];
+    }
 
     void DrawPanel(int playerX, int playerY, Player player)
     {
         Tile tile = tiles[playerY, playerX];
         TileType here = tile.Type;
+
+        // ─────────────── STANDING ON ───────────────
 
         frame.Append(Esc).Append("0m");
         AppendColor(38, 0x808080);
@@ -48,17 +62,78 @@ partial class Map
         frame.Append(Esc).Append("0m");
         WritePanelLine(1, TileNames[here]);
 
-        // A hint when the tile can be used
         WritePanelLine(2, here is TileType.Elevator or TileType.Vent
             ? "W : up    s : down"
             : "");
+
+        // ─────────────── PLAYER HEALTH ───────────────
+
+        int healthPercent = (int)(
+            (double)player.CurrentHealth / player.MaxHealth * 100);
+
+        frame.Append(Esc).Append("0m");
+
+        if (healthPercent <= 25)
+            AppendColor(38, 0xBE3737);
+        else if (healthPercent <= 50)
+            AppendColor(38, 0xD6B45C);
+        else
+            AppendColor(38, 0x36B66A);
+
+        WritePanelLine(3,
+            $"HP: {player.CurrentHealth} / {player.MaxHealth}");
+
+        // ─────────────── ACTIVE HACKS ───────────────
+
+        List<Enemy> activeHackers = GetEnemies()
+            .Where(e => e.Enemy.IsHacking)
+            .Select(e => e.Enemy)
+            .ToList();
+
+        int hudOffset = activeHackers.Count > 0
+            ? activeHackers.Count + 1
+            : 0;
+
+        if (activeHackers.Count > 0)
+        {
+            frame.Append(Esc).Append("0m");
+            AppendColor(38, 0xBE3737);
+
+            WritePanelLine(4, "!! ACTIVE HACKS !!");
+
+            for (int i = 0; i < activeHackers.Count; i++)
+            {
+                Enemy enemy = activeHackers[i];
+
+                int barWidth = 10;
+
+                int filled = enemy.HackDuration > 0
+                    ? (int)((double)enemy.HackProgress /
+                        enemy.HackDuration * barWidth)
+                    : 0;
+
+                filled = Math.Clamp(filled, 0, barWidth);
+
+                string bar =
+                    new string('#', filled) +
+                    new string('.', barWidth - filled);
+
+                frame.Append(Esc).Append("0m");
+                AppendColor(38, GetActiveHackerColor(i));
+
+                WritePanelLine(
+                    5 + i,
+                    $"NetRunner [{bar}] {enemy.HackProgress}/{enemy.HackDuration}"
+                );
+            }
+        }
 
         // ─────────────── OBJECTS ───────────────
 
         frame.Append(Esc).Append("0m");
         AppendColor(38, 0x808080);
 
-        WritePanelLine(4, player.IsPickingUp
+        WritePanelLine(4 + hudOffset, player.IsPickingUp
             ? "PICK UP - ENTER TO COLLECT"
             : "OBJECTS - Press P to pickup");
 
@@ -73,7 +148,7 @@ partial class Map
         {
             if (i >= displayedObjects.Count)
             {
-                WritePanelLine(5 + i, "");
+                WritePanelLine(5 + i + hudOffset, "");
                 continue;
             }
 
@@ -97,15 +172,16 @@ partial class Map
             if (item.StackCount > 1)
                 itemName += $" x{item.StackCount}";
 
-            WritePanelLine(5 + i, marker + itemName);
+            WritePanelLine(5 + i + hudOffset, marker + itemName);
         }
 
         frame.Append(Esc).Append("0m");
         AppendColor(38, 0xA0A0A0);
 
-        WritePanelLine(10, displayedObjects.Count > visibleObjects
-            ? $"+ {displayedObjects.Count - visibleObjects} other items"
-            : "");
+        WritePanelLine(10 + hudOffset,
+            displayedObjects.Count > visibleObjects
+                ? $"+ {displayedObjects.Count - visibleObjects} other items"
+                : "");
 
         // ─────────────── WEAPON SELECTION / DOOR / AMMO ───────────────
 
@@ -118,7 +194,8 @@ partial class Map
                 ? "MELEE"
                 : "RANGED";
 
-            WritePanelLine(12, $"SELECT {selectionType} WEAPON (UP/DOWN, ENTER)");
+            WritePanelLine(12 + hudOffset,
+                $"SELECT {selectionType} WEAPON (UP/DOWN, ENTER)");
 
             int visibleWeapons = 3;
 
@@ -126,7 +203,7 @@ partial class Map
             {
                 if (i >= player.AvailableWeapons.Count)
                 {
-                    WritePanelLine(13 + i, "");
+                    WritePanelLine(13 + i + hudOffset, "");
                     continue;
                 }
 
@@ -147,23 +224,26 @@ partial class Map
                     ? $" ({ranged.CurrentAmmo}/{ranged.MagazineSize})"
                     : $" ({weapon.MeleeDamage} dmg)";
 
-                WritePanelLine(13 + i, marker + weapon.Name + weaponInfo);
+                WritePanelLine(13 + i + hudOffset,
+                    marker + weapon.Name + weaponInfo);
             }
 
             frame.Append(Esc).Append("0m");
             AppendColor(38, 0xA0A0A0);
 
-            int remainingWeapons = player.AvailableWeapons.Count - visibleWeapons;
+            int remainingWeapons =
+                player.AvailableWeapons.Count - visibleWeapons;
 
-            WritePanelLine(16, remainingWeapons > 0
-                ? $"+ {remainingWeapons} more weapons"
-                : "ENTER: Select   ESC: Cancel");
+            WritePanelLine(16 + hudOffset,
+                remainingWeapons > 0
+                    ? $"+ {remainingWeapons} more weapons"
+                    : "ENTER: Select   ESC: Cancel");
         }
         else
         {
+            WritePanelLine(14 + hudOffset, "");
+            WritePanelLine(16 + hudOffset, "");
 
-            WritePanelLine(14, "");
-            WritePanelLine(16, "");
             // DOOR INTERACTION
 
             Door? nearbyDoor = GetNearbyDoor(playerX, playerY);
@@ -174,7 +254,7 @@ partial class Map
                 AppendColor(38, 0xD6B45C);
 
                 WritePanelLine(
-                    12,
+                    12 + hudOffset,
                     nearbyDoor.IsOpen
                         ? "D - Close door"
                         : "D - Open door"
@@ -182,7 +262,7 @@ partial class Map
             }
             else
             {
-                WritePanelLine(12, "");
+                WritePanelLine(12 + hudOffset, "");
             }
 
             // AMMUNITION
@@ -196,7 +276,8 @@ partial class Map
                 frame.Append(Esc).Append("0m");
                 AppendColor(38, 0x808080);
 
-                WritePanelLine(12, rangedWeapon.Name + " Magazine");
+                WritePanelLine(12 + hudOffset,
+                    rangedWeapon.Name + " Magazine");
 
                 frame.Append(Esc).Append("0m");
 
@@ -206,14 +287,14 @@ partial class Map
                     AppendColor(38, 0xA0A0A0);
 
                 WritePanelLine(
-                    13,
+                    13 + hudOffset,
                     $"{rangedWeapon.CurrentAmmo} / {rangedWeapon.MagazineSize}"
                 );
             }
             else
             {
-                WritePanelLine(12, "");
-                WritePanelLine(13, "");
+                WritePanelLine(12 + hudOffset, "");
+                WritePanelLine(13 + hudOffset, "");
             }
         }
 
@@ -224,20 +305,21 @@ partial class Map
             frame.Append(Esc).Append("0m");
             AppendColor(38, 0xA0A0A0);
 
-            WritePanelLine(15, lastMessage);
+            WritePanelLine(15 + hudOffset, lastMessage);
         }
         else
         {
-            WritePanelLine(15, "");
+            WritePanelLine(15 + hudOffset, "");
         }
 
         // ─────────────── INVENTORY ───────────────
 
         frame.Append(Esc).Append("0m");
         AppendColor(38, 0x808080);
-        WritePanelLine(17, "INVENTORY");
-        WritePanelLine(18, "UP/DOWN: Cycle   O: Drop");
-        WritePanelLine(19, "E: Equip   U: Unequip");
+
+        WritePanelLine(17 + hudOffset, "INVENTORY");
+        WritePanelLine(18 + hudOffset, "UP/DOWN: Cycle   O: Drop");
+        WritePanelLine(19 + hudOffset, "E: Equip   U: Unequip");
 
         int visibleItems = 5;
         int inventoryCount = player.inventory.Count;
@@ -250,11 +332,12 @@ partial class Map
             {
                 if (i >= inventoryCount)
                 {
-                    WritePanelLine(20 + i, "");
+                    WritePanelLine(20 + i + hudOffset, "");
                     continue;
                 }
 
-                int itemIndex = (selectedInventoryIndex + i) % inventoryCount;
+                int itemIndex =
+                    (selectedInventoryIndex + i) % inventoryCount;
 
                 GameObject item = player.inventory[itemIndex];
 
@@ -277,25 +360,26 @@ partial class Map
                 if (item.StackCount > 1)
                     itemName += $" x{item.StackCount}";
 
-                WritePanelLine(20 + i, marker + itemName);
+                WritePanelLine(20 + i + hudOffset, marker + itemName);
             }
         }
         else
         {
             for (int i = 0; i < visibleItems; i++)
-                WritePanelLine(20 + i, "");
+                WritePanelLine(20 + i + hudOffset, "");
         }
 
         frame.Append(Esc).Append("0m");
         AppendColor(38, 0xA0A0A0);
 
-        WritePanelLine(25, inventoryCount > visibleItems
-            ? $"+ {inventoryCount - visibleItems} other items"
-            : "");
+        WritePanelLine(25 + hudOffset,
+            inventoryCount > visibleItems
+                ? $"+ {inventoryCount - visibleItems} other items"
+                : "");
 
         frame.Append(Esc).Append("0m");
-
     }
+
 
     // One line of the panel, padded to the panel width so it fully overwrites the previous text.
     // (Plain ASCII only: the frame is sent as ASCII.)

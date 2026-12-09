@@ -37,7 +37,7 @@ partial class Game
 
         while (true)
         {
-            if (needsRedraw)
+            if (needsRedraw || player.IsDead)
             {
                 map.UpdateVision(playerX, playerY);
                 map.Draw(playerX, playerY, player, currentTurn);
@@ -54,6 +54,10 @@ partial class Game
             if (info.Key == ConsoleKey.Q)
                 break;
 
+            // Ignore all input after death.
+            if (player.IsDead)
+                continue;
+
             needsRedraw = HandleInput(info);
         }
 
@@ -62,14 +66,18 @@ partial class Game
 
     void Wait(int turns)
     {
-        if (turns <= 0)
+        if (turns <= 0 || player.IsDead)
             return;
 
         for (int i = 0; i < turns; i++)
         {
+            if (player.IsDead)
+                break;
+
             currentTurn++;
 
             UpdateEnemies();
+
             // Advance NPCs
             // Update environmental effects
         }

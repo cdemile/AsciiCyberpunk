@@ -171,12 +171,19 @@ partial class Map
         tiles[18, 27].Objects.Add(new Key(KeyTypes.Elevator));
 
         tiles[19, 70].Objects.Add(new NetRunner());
+        tiles[19, 69].Objects.Add(new NetRunner());
+        tiles[19, 71].Objects.Add(new NetRunner());
+
+        tiles[29, 70].Objects.Add(new SecurityGuard());
 
         // Refresh affected cells
         BakeCell(25, 16);
         BakeCell(25, 18);
         BakeCell(27, 18);
+        BakeCell(69, 19);
         BakeCell(70, 19);
+        BakeCell(71, 19);
+        BakeCell(70, 29);
     }
 
 
