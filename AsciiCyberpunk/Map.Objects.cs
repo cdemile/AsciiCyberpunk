@@ -24,6 +24,13 @@ partial class Map
             .ToList();
     }
 
+    public List<GameObject> GetInteractableObjectsAt(int x, int y)
+    {
+        return tiles[y, x].Objects
+            .Where(obj => obj.CanInteract)
+            .ToList();
+    }
+
     public List<GameObject> GetAllObjectsAt(int x, int y)
     {
         if (!InBounds(x, y))
@@ -48,6 +55,25 @@ partial class Map
         }
 
         return enemies;
+    }
+
+    public List<(SecurityCamera Camera, int X, int Y)> GetCameras()
+    {
+        List<(SecurityCamera Camera, int X, int Y)> cameras = new();
+
+        for (int y = 0; y < Height; y++)
+        {
+            for (int x = 0; x < Width; x++)
+            {
+                foreach (SecurityCamera camera in
+                    tiles[y, x].Objects.OfType<SecurityCamera>())
+                {
+                    cameras.Add((camera, x, y));
+                }
+            }
+        }
+
+        return cameras;
     }
 
     public bool RemoveObjectAt(int x, int y, GameObject obj)

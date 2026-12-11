@@ -21,6 +21,11 @@ abstract class GameObject
     public Rgb Color { get; }
     public virtual bool IsSolid { get; set; }
     public virtual bool CanPickup => true;
+    public virtual bool CanInteract => false;
+    public virtual string Interact()
+    {
+        return $"{Name} cannot be interacted with.";
+    }
 
     public int StackCount { get; private set; } = 1;
 
@@ -376,5 +381,34 @@ class NeuralFirewall : GameObject
             'F',
             new Rgb(80, 180, 255))
     {
+    }
+}
+
+class SecurityCamera : GameObject
+{
+    public int VisionRadius { get; }
+
+    public SecurityCamera(int visionRadius = 8)
+        : base(
+            "Security Camera",
+            ObjectCategory.Item,
+            'C',
+            new Rgb(80, 200, 255))
+    {
+        VisionRadius = visionRadius;
+    }
+
+    public override bool CanPickup => false;
+    public override bool CanInteract => true;
+
+    public bool IsActive { get; private set; } = true;
+
+    public override string Interact()
+    {
+        IsActive = !IsActive;
+
+        return IsActive
+            ? "Security Camera activated."
+            : "Security Camera deactivated.";
     }
 }

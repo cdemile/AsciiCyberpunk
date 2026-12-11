@@ -54,9 +54,14 @@ partial class Map
             {
                 int wx = camX + x, wy = camY + y;
                 int index = wy * Width + wx;
-                current[y * viewW + x] = fov.Visible[wy, wx] ? look[index]
-                                       : fov.Seen[wy, wx] ? dimLook[index]
-                                       : Unseen;
+                bool playerVisible = fov.Visible[wy, wx];
+                bool cameraCurrentlyVisible = cameraVisible[wy, wx];
+                bool previouslySeen = fov.Seen[wy, wx] || cameraSeen[wy, wx];
+
+                current[y * viewW + x] =
+                    playerVisible || cameraCurrentlyVisible ? look[index]
+                    : previouslySeen ? dimLook[index]
+                    : Unseen;
             }
 
         // ─────────────── REVEAL ACTIVE HACKERS ───────────────
@@ -144,7 +149,7 @@ partial class Map
         // 3) HUD, right under the viewport. "ESC[0m" resets the colors, "ESC[K" erases the rest of the line
         frame.Append(Esc).Append("0m");
 
-        DrawPanel(playerX, playerY, player, messages, showInventoryPanel,viewH);
+        DrawPanel(playerX, playerY, player, messages, showInventoryPanel, viewH);
 
         AppendMove(MarginLeft, MarginTop + viewH);
         frame.Append($"Move: numpad   Quit: Q   Turn: {currentTurn}");

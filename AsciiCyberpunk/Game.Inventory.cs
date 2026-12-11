@@ -145,7 +145,14 @@ partial class Game
 
         if (key == ConsoleKey.I)
         {
-            needsRedraw = TryUseSelectedItem();
+            List<GameObject> interactables =
+                map.GetInteractableObjectsAt(playerX, playerY);
+
+            if (interactables.Count > 0)
+                needsRedraw = TryInteractWithObject(interactables[0]);
+            else
+                needsRedraw = TryUseSelectedItem();
+
             return true;
         }
 
@@ -281,6 +288,16 @@ partial class Game
         Wait(1);
 
         AddMessage($"ICE shard activated! {interruptedHacks} hack(s) interrupted.");
+        return true;
+    }
+
+    bool TryInteractWithObject(GameObject obj)
+    {
+        string message = obj.Interact();
+
+        AddMessage(message);
+        Wait(1);
+
         return true;
     }
 }

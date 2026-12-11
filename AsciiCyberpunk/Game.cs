@@ -50,6 +50,7 @@ partial class Game
             if (needsRedraw || player.IsDead)
             {
                 map.UpdateVision(playerX, playerY);
+                map.RefreshCameraVision();
                 map.Draw(playerX, playerY, player, currentTurn, messages, showInventoryPanel);
 
                 // Throw away key presses that piled up while drawing.
@@ -88,6 +89,7 @@ partial class Game
 
             player.AdvanceStatusEffects();
             UpdateEnemies();
+            map.RefreshCameraVision();
             // Advance NPCs
             // Update environmental effects
         }

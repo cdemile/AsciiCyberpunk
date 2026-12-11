@@ -16,7 +16,10 @@ partial class Map
     readonly sbyte[,] shade;  // brightness step of each spot (-ShadeLevels..+ShadeLevels): gives the "stains"
     readonly Rgb[,] glow;     // colored light that neon signs cast on the ground around them\
     readonly Fov fov;                    // what the player can see now, and what they have seen before
+    readonly Fov cameraFov;
     readonly bool[,] lit;   // [y, x] true = this tile is lit: it can be seen from far away
+    readonly bool[,] cameraVisible; // Camera surveillance
+    readonly bool[,] cameraSeen;
     readonly Cell[] dimLook;             // the faded look of every tile, for remembered tiles
                                          // A hand-made block to stamp onto a generated floor, at (X, Y)
     public readonly record struct Prefab(string[] Rows, int X, int Y);
@@ -134,6 +137,10 @@ partial class Map
         dimLook = new Cell[width * height];
         lit = new bool[height, width];
         fov = new Fov(width, height);
+        cameraFov = new Fov(width, height);
+
+        cameraVisible = new bool[height, width];
+        cameraSeen = new bool[height, width];
 
         if (layout == null)
         {
@@ -176,6 +183,10 @@ partial class Map
         tiles[19, 69].Objects.Add(new Saboteur());
         tiles[19, 71].Objects.Add(new Saboteur());
 
+        tiles[19, 73].Objects.Add(new SecurityCamera());
+        tiles[30, 73].Objects.Add(new SecurityCamera());
+        tiles[19, 5].Objects.Add(new SecurityCamera());
+
         tiles[29, 70].Objects.Add(new SecurityGuard());
 
         // Refresh affected cells
@@ -186,7 +197,9 @@ partial class Map
         BakeCell(70, 19);
         BakeCell(71, 19);
         BakeCell(70, 29);
-
+        BakeCell(73, 19);
+        BakeCell(73, 30);
+        BakeCell(5, 19);
         BakeCell(28, 18);
     }
 

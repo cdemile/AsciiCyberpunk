@@ -139,6 +139,14 @@ partial class Map
             .Select(e => e.Enemy)
             .ToList();
 
+        var nearbyInteractables = tiles[playerY, playerX].Objects
+        .Where(obj => obj.CanInteract)
+        .ToList();
+
+        int interactableHeight = nearbyInteractables.Count > 0
+            ? nearbyInteractables.Count + 1
+            : 0;
+
         int recentSectionHeight = Math.Min(
             panelHeight,
             Math.Min(7, Math.Max(5, panelHeight / 4)));
@@ -153,9 +161,7 @@ partial class Map
             activeHackers.Count > 0 ? 0xBE3737 : 0x808080);
 
         // Leave at least five lines for the context panel.
-        int availableHackBars = Math.Max(
-            0,
-            recentStart - 6 - 5);
+        int availableHackBars = Math.Max(0, recentStart - 6 - 5 - interactableHeight);
 
         int visibleHackers = Math.Min(
             activeHackers.Count,
@@ -184,9 +190,31 @@ partial class Map
             GetActiveHackerColor(enemy));
         }
 
+        // ─────────────── NEARBY INTERACTABLES ───────────────
+
+        // ─────────────── NEARBY INTERACTABLES ───────────────
+
+        int interactableStart = 6 + visibleHackers;
+
+        if (nearbyInteractables.Count > 0)
+        {
+            ColoredLine(
+                interactableStart,
+                "NEARBY INTERACTABLES",
+                0x4D9EFF);
+
+            for (int i = 0; i < nearbyInteractables.Count; i++)
+            {
+                ColoredLine(
+                    interactableStart + 1 + i,
+                    $"I - {nearbyInteractables[i].Name}",
+                    0xA0A0A0);
+            }
+        }
+
         // ─────────────── CONTEXT PANEL ───────────────
 
-        int contextStart = 6 + visibleHackers;
+        int contextStart = interactableStart + interactableHeight;
         int contextSpace = Math.Max(0, recentStart - contextStart);
 
         if (contextSpace > 0)
@@ -294,9 +322,7 @@ partial class Map
                         0xA0A0A0);
                 }
 
-                List<GameObject> displayedObjects = player.IsPickingUp
-                    ? tile.Objects.Where(obj => obj.CanPickup).ToList()
-                    : tile.Objects;
+                List<GameObject> displayedObjects = tile.Objects.Where(obj => obj.CanPickup).ToList();
 
                 int visibleItems = Math.Max(0, contextSpace - 2);
 

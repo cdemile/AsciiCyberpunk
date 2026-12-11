@@ -66,6 +66,48 @@ partial class Map
                     fov.Seen[y, x] = true;
     }
 
+    void UpdateCameraVision(IEnumerable<(int X, int Y, int Radius)> cameras)
+    {
+        // Clear live vision; explored camera vision remains.
+        Array.Clear(cameraVisible);
+
+        foreach (var (cameraX, cameraY, radius) in cameras)
+        {
+            cameraFov.Compute(
+                cameraX,
+                cameraY,
+                radius,
+                (x, y) =>
+                    TileInfo.BlocksSight(tiles[y, x].Type) ||
+                    tiles[y, x].Objects.OfType<Door>()
+                        .Any(door => !door.IsOpen),
+                (x, y) => true,
+                0
+            );
+
+            for (int y = 0; y < Height; y++)
+            {
+                for (int x = 0; x < Width; x++)
+                {
+                    if (!cameraFov.Visible[y, x])
+                        continue;
+
+                    cameraVisible[y, x] = true;
+                    cameraSeen[y, x] = true;
+                }
+            }
+        }
+    }
+
+    public void RefreshCameraVision()
+    {
+        var cameras = GetCameras()
+        .Where(c => c.Camera.IsActive)
+        .Select(c => (c.X, c.Y, c.Camera.VisionRadius));
+
+        UpdateCameraVision(cameras);
+    }
+
     public bool HasLineOfSight(int x0, int y0, int x1, int y1)
     {
         if (!InBounds(x0, y0) || !InBounds(x1, y1))
