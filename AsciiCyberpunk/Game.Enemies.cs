@@ -32,6 +32,18 @@ partial class Game
             {
                 if (enemy.IsHacking)
                 {
+                    // NEURAL FIREWALL RESISTANCE
+                    if (player.HasNeuralFirewall &&
+                        Random.Shared.Next(100) < 25)
+                    {
+                        enemy.ResetHackProgress();
+
+                        AddMessage(
+                            $"Neural Firewall disrupted {enemy.Name}'s hack.");
+
+                        continue;
+                    }
+
                     if (enemy.AdvanceHack())
                     {
                         enemy.CompleteHack();
@@ -41,25 +53,25 @@ partial class Game
                             case HackEffect.Damage:
                                 enemy.Attack(player);
                                 AddMessage(
-                                    $"{enemy.Name} completes its hack! ");
+                                    $"{enemy.Name} completes its hack.");
                                 break;
 
                             case HackEffect.SlowMovement:
                                 player.ApplyMovementSlow(8);
                                 AddMessage(
-                                    $"{enemy.Name} disrupts your motor functions! ");
+                                    $"{enemy.Name} disrupts your motor functions.");
                                 break;
 
                             case HackEffect.WeakenMelee:
                                 player.ApplyMeleeWeakness(8);
                                 AddMessage(
-                                    $"{enemy.Name} weakens your melee systems! ");
+                                    $"{enemy.Name} weakens your melee systems.");
                                 break;
 
                             case HackEffect.JamWeapons:
                                 player.ApplyWeaponJam(8);
                                 AddMessage(
-                                    $"{enemy.Name} jams your weapon systems! ");
+                                    $"{enemy.Name} jams your weapon systems.");
                                 break;
                         }
 
@@ -87,24 +99,24 @@ partial class Game
                     string warning = enemy.CurrentHackEffect switch
                     {
                         HackEffect.Damage =>
-                            $"{enemy.Name} is targeting your neural functions!",
+                            $"{enemy.Name} is targeting your neural functions.",
 
                         HackEffect.SlowMovement =>
-                            $"{enemy.Name} is targeting your motor functions!",
+                            $"{enemy.Name} is targeting your motor functions.",
 
                         HackEffect.WeakenMelee =>
-                            $"{enemy.Name} is targeting your melee systems!",
+                            $"{enemy.Name} is targeting your melee systems.",
 
                         HackEffect.JamWeapons =>
-                            $"{enemy.Name} is targeting your weapon systems!",
+                            $"{enemy.Name} is targeting your weapon systems.",
 
                         HackEffect.ReduceVision =>
-                            $"{enemy.Name} is targeting your visual sensors!",
+                            $"{enemy.Name} is targeting your visual sensors.",
 
                         HackEffect.SensorDisruption =>
-                            $"{enemy.Name} is disrupting your sensors!",
+                            $"{enemy.Name} is disrupting your sensors.",
 
-                        _ => $"{enemy.Name} has started hacking you!"
+                        _ => $"{enemy.Name} has started hacking you."
                     };
 
                     AddMessage($"WARNING: {warning}");
@@ -126,7 +138,7 @@ partial class Game
                         break;
                     }
 
-                    AddMessage($"{enemy.Name} attacks you!");
+                    AddMessage($"{enemy.Name} attacks you.");
                     continue;
                 }
             }
@@ -227,7 +239,7 @@ partial class Game
                 queue.Enqueue((x, y));
             }
         }
-        
+
         return false;
     }
 }

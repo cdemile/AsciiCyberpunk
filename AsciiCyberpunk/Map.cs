@@ -170,7 +170,7 @@ partial class Map
 
         tiles[18, 27].Objects.Add(new Key(KeyTypes.Elevator));
 
-        tiles[18, 28].Objects.Add(new IceBreaker());
+        tiles[18, 28].Objects.Add(new NeuralFirewall());
 
         tiles[19, 70].Objects.Add(new Saboteur());
         tiles[19, 69].Objects.Add(new Saboteur());

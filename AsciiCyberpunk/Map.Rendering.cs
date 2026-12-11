@@ -82,7 +82,7 @@ partial class Map
             // Reveal the enemy using its corresponding progress bar color.
             current[index] = new Cell(
                 enemy.Glyph,
-                GetActiveHackerColor(i),
+                GetActiveHackerColor(enemy),
                 current[index].Bg
             );
         }

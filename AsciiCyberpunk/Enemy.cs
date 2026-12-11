@@ -127,6 +127,14 @@ abstract class Enemy : GameObject
 
         return false;
     }
+    
+    public void ResetHackProgress()
+    {
+        if (!IsHacking)
+            return;
+
+        HackProgress = 0;
+    }
 
     public void CompleteHack()
     {

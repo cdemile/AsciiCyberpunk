@@ -1,6 +1,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Security.Cryptography;
 
 namespace AsciiCyberpunk;
 
@@ -224,7 +225,32 @@ partial class Game
         int index = player.SelectedInventoryIndex;
         GameObject item = player.inventory[index];
 
-        if (item is not IceBreaker)
+        // NEURAL FIREWALL
+        if (item is NeuralFirewall)
+        {
+            if (player.HasNeuralFirewall)
+            {
+                AddMessage("Neural Firewall is already active.");
+                return true;
+            }
+
+            if (!player.CanActivateNeuralFirewall)
+            {
+                AddMessage(
+                    $"Neural Firewall recharging.");
+                return true;
+            }
+
+            Wait(1);
+
+            player.ApplyNeuralFirewall(10);
+
+            AddMessage("Neural Firewall online.");
+            return true;
+        }
+
+        // ICE BREAKER
+        if (item is not IceShard)
         {
             AddMessage("You cannot use that item.");
             return true;
@@ -243,11 +269,10 @@ partial class Game
 
         if (interruptedHacks == 0)
         {
-            AddMessage("You're not being hacked right now.");
+            AddMessage("There are no active hacks to interrupt.");
             return true;
         }
 
-        // Consume one ICE Breaker.
         if (item.StackCount > 1)
             item.RemoveFromStack(1);
         else
@@ -255,9 +280,7 @@ partial class Game
 
         Wait(1);
 
-        AddMessage(
-            $"ICE Breaker activated! {interruptedHacks} hack(s) interrupted.");
-
+        AddMessage($"ICE shard activated! {interruptedHacks} hack(s) interrupted.");
         return true;
     }
 }

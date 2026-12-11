@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("AsciiCyberpunk")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e65590c68f9fbff1293153c74f717aa4df3db331")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+337941719f756a2b4435ef019078153be7188fbd")]
 [assembly: System.Reflection.AssemblyProductAttribute("AsciiCyberpunk")]
 [assembly: System.Reflection.AssemblyTitleAttribute("AsciiCyberpunk")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

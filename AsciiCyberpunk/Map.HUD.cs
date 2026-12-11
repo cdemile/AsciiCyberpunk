@@ -41,10 +41,19 @@ partial class Map
     0x4D9EFF, // Blue
     0x45C78A, // Green
     0xF0B84B  // Yellow
-};
+    };
 
-    int GetActiveHackerColor(int index)
+    readonly Dictionary<Enemy, int> activeHackerColorIndices = new();
+    int nextActiveHackerColorIndex = 0;
+
+    int GetActiveHackerColor(Enemy enemy)
     {
+        if (!activeHackerColorIndices.TryGetValue(enemy, out int index))
+        {
+            index = nextActiveHackerColorIndex++;
+            activeHackerColorIndices[enemy] = index;
+        }
+
         return ActiveHackerColors[index % ActiveHackerColors.Length];
     }
 
@@ -114,6 +123,15 @@ partial class Map
             effectText,
             effects.Count > 0 ? 0xD6B45C : 0x808080);
 
+        string firewallText = player.HasNeuralFirewall
+        ? $"Neural Firewall ACTIVE ({player.NeuralFirewallDuration})"
+        : !player.CanActivateNeuralFirewall
+        ? $"Neural Firewall COOLDOWN ({player.NeuralFirewallCooldown})"
+        : "";
+
+        if (firewallText.Length > 0)
+            ColoredLine(4, firewallText, 0x4DFFFF);
+
         // ─────────────── ACTIVE HACKS ───────────────
 
         List<Enemy> activeHackers = GetEnemies()
@@ -128,7 +146,7 @@ partial class Map
         int recentStart = panelHeight - recentSectionHeight;
 
         ColoredLine(
-            4,
+            5,
             activeHackers.Count > 0
                 ? $"!! ACTIVE HACKS ({activeHackers.Count}) !!"
                 : "ACTIVE HACKS: None",
@@ -137,7 +155,7 @@ partial class Map
         // Leave at least five lines for the context panel.
         int availableHackBars = Math.Max(
             0,
-            recentStart - 5 - 5);
+            recentStart - 6 - 5);
 
         int visibleHackers = Math.Min(
             activeHackers.Count,
@@ -161,14 +179,14 @@ partial class Map
                 new string('.', barWidth - filled);
 
             ColoredLine(
-                5 + i,
-                $"{enemy.Name} [{bar}] {enemy.HackProgress}/{enemy.HackDuration}",
-                GetActiveHackerColor(i));
+            6 + i,
+            $"{enemy.Name} [{bar}] {enemy.HackProgress}/{enemy.HackDuration}",
+            GetActiveHackerColor(enemy));
         }
 
         // ─────────────── CONTEXT PANEL ───────────────
 
-        int contextStart = 5 + visibleHackers;
+        int contextStart = 6 + visibleHackers;
         int contextSpace = Math.Max(0, recentStart - contextStart);
 
         if (contextSpace > 0)
@@ -329,10 +347,18 @@ partial class Map
 
             string text = $"[Turn {message.Turn}] {message.Text}";
 
+            int messageColor = message.Text.Contains(
+            "Neural Firewall",
+            StringComparison.OrdinalIgnoreCase)
+            ? 0x4DFFFF
+            : message.IsWarning
+            ? 0xE05A45
+            : 0xA0A0A0;
+
             ColoredLine(
                 recentStart + 1 + i,
                 text,
-                message.IsWarning ? 0xE05A45 : 0xA0A0A0);
+                messageColor);
         }
 
         if (visibleMessages == 0 && recentSectionHeight > 1)

@@ -355,14 +355,26 @@ class Key : GameObject
     }
 }
 
-class IceBreaker : GameObject
+class IceShard : GameObject
 {
-    public IceBreaker()
+    public IceShard()
         : base(
-            "ICE Breaker",
+            "ICE Shard",
             ObjectCategory.Item,
             '*',
             new Rgb(100, 200, 255))
+    {
+    }
+}
+
+class NeuralFirewall : GameObject
+{
+    public NeuralFirewall()
+        : base(
+            "Neural Firewall",
+            ObjectCategory.Item,
+            'F',
+            new Rgb(80, 180, 255))
     {
     }
 }

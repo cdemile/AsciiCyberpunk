@@ -28,6 +28,10 @@ class Player
     public bool IsMeleeWeakened => MeleeWeaknessDuration > 0;
     public int WeaponJamDuration { get; private set; }
     public bool AreWeaponsJammed => WeaponJamDuration > 0;
+    public int NeuralFirewallDuration { get; private set; }
+    public bool HasNeuralFirewall => NeuralFirewallDuration > 0;
+    public int NeuralFirewallCooldown { get; private set; }
+    public bool CanActivateNeuralFirewall => NeuralFirewallCooldown <= 0;
 
     // Health
     public int MaxHealth { get; } = 100;
@@ -241,6 +245,16 @@ class Player
         WeaponJamDuration = Math.Max(WeaponJamDuration, duration);
     }
 
+    public void ApplyNeuralFirewall(int duration)
+    {
+        NeuralFirewallDuration = Math.Max(NeuralFirewallDuration, duration);
+    }
+
+    public void StartNeuralFirewallCooldown(int duration)
+    {
+        NeuralFirewallCooldown = duration;
+    }
+
     public void AdvanceStatusEffects()
     {
         if (MovementSlowDuration > 0)
@@ -251,5 +265,17 @@ class Player
 
         if (WeaponJamDuration > 0)
             WeaponJamDuration--;
+
+        if (NeuralFirewallDuration > 0)
+        {
+            NeuralFirewallDuration--;
+
+            if (NeuralFirewallDuration == 0)
+                StartNeuralFirewallCooldown(15);
+        }
+        else if (NeuralFirewallCooldown > 0)
+        {
+            NeuralFirewallCooldown--;
+        }
     }
 }
